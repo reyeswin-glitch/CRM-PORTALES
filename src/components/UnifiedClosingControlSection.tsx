@@ -164,6 +164,9 @@ export const UnifiedClosingControlSection: React.FC<UnifiedClosingControlSection
                         alt={seller.name}
                         referrerPolicy="no-referrer"
                         className="w-13 h-13 rounded-xl object-cover border-2 border-indigo-200 group-hover/avatar:border-indigo-600 transition-all shadow-2xs"
+                        onLoad={(e) => {
+                          (e.target as HTMLElement).style.display = '';
+                        }}
                         onError={(e) => {
                           (e.target as HTMLElement).style.display = 'none';
                         }}

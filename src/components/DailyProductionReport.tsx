@@ -472,6 +472,9 @@ export const DailyProductionReport: React.FC<DailyProductionReportProps> = ({
                       alt={seller.name}
                       referrerPolicy="no-referrer"
                       className="w-10 h-10 rounded-lg object-cover border border-white shadow-2xs shrink-0"
+                      onLoad={(e) => {
+                        (e.target as HTMLElement).style.display = '';
+                      }}
                       onError={(e) => {
                         (e.target as HTMLElement).style.display = 'none';
                       }}

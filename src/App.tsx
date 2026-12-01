@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db, testFirestoreConnection, handleFirestoreError, OperationType } from './firebase';
 import { resolveClientPhoto } from './utils/clientLogos';
+import { resolveSellerAvatar } from './utils/sellerAvatars';
 import { 
   INITIAL_SELLERS, 
   INITIAL_CLIENTS, 
@@ -167,6 +168,7 @@ export default function App() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((s: any) => ({
             ...s,
+            avatar: resolveSellerAvatar(s),
             dealerCompany: s.dealerCompany || (s.id === 'rodolfo' ? 'Lanzoty' : 'Surmotor'),
           }));
         }
@@ -491,7 +493,11 @@ export default function App() {
                 return {
                   ...s,
                   ...cloudSeller,
-                  avatar: cloudSeller.avatar || s.avatar,
+                  avatar: resolveSellerAvatar({
+                    id: s.id,
+                    name: cloudSeller.name || s.name,
+                    avatar: cloudSeller.avatar || s.avatar,
+                  }),
                   phone: cloudSeller.phone || s.phone,
                   whatsappNumber: cloudSeller.whatsappNumber || s.whatsappNumber,
                   dealerCompany: cloudSeller.dealerCompany || s.dealerCompany,

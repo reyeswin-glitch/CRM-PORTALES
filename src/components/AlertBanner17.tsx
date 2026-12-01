@@ -167,6 +167,9 @@ export const AlertBanner17: React.FC<AlertBanner17Props> = React.memo(({
                       alt={item.seller.name}
                       referrerPolicy="no-referrer"
                       className="w-11 h-11 rounded-lg object-cover border border-slate-200 shadow-2xs"
+                      onLoad={(e) => {
+                        (e.target as HTMLElement).style.display = '';
+                      }}
                       onError={(e) => {
                         // Fallback in case of image load delay
                         (e.target as HTMLElement).style.display = 'none';

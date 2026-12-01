@@ -1,5 +1,6 @@
 import { Seller, Client, DailyProductionLog, CalendarEvent, WhatsAppAlertConfig, ImportacionItem } from '../types';
 import { resolveClientPhoto } from '../utils/clientLogos';
+import { resolveSellerAvatar } from '../utils/sellerAvatars';
 
 export const INITIAL_SELLERS: Seller[] = [
   {
@@ -7,7 +8,7 @@ export const INITIAL_SELLERS: Seller[] = [
     name: 'Jorge Rubio',
     role: '',
     dealerCompany: 'Surmotor',
-    avatar: '/src/assets/images/avatar_jorge_rubio_1791139082268.jpg',
+    avatar: resolveSellerAvatar({ id: 'jorge', name: 'Jorge Rubio' }),
     phone: '+593987002990',
     whatsappNumber: '593987002990',
     email: 'jorge.rubio@empresa.com',
@@ -20,7 +21,7 @@ export const INITIAL_SELLERS: Seller[] = [
     name: 'Juan Carranza',
     role: '',
     dealerCompany: 'Surmotor',
-    avatar: '/src/assets/images/avatar_juan_carranza_1791139093585.jpg',
+    avatar: resolveSellerAvatar({ id: 'juan', name: 'Juan Carranza' }),
     phone: '+593983823408',
     whatsappNumber: '593983823408',
     email: 'juan.carranza@empresa.com',
@@ -33,7 +34,7 @@ export const INITIAL_SELLERS: Seller[] = [
     name: 'Rodolfo Quillupangui',
     role: '',
     dealerCompany: 'Lanzoty',
-    avatar: '/src/assets/images/avatar_rodolfo_quillupangui_1791139104330.jpg',
+    avatar: resolveSellerAvatar({ id: 'rodolfo', name: 'Rodolfo Quillupangui' }),
     phone: '+593999142485',
     whatsappNumber: '593999142485',
     email: 'rodolfo.quillupangui@empresa.com',

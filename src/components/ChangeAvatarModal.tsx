@@ -196,6 +196,9 @@ export const ChangeAvatarModal: React.FC<ChangeAvatarModalProps> = ({
                     src={s.id === selectedSellerId && previewUrl ? previewUrl : s.avatar}
                     alt={s.name}
                     className="w-12 h-12 rounded-full object-cover border border-slate-200 shadow-xs"
+                    onLoad={(e) => {
+                      (e.target as HTMLElement).style.display = '';
+                    }}
                     onError={(e) => {
                       (e.target as HTMLElement).style.display = 'none';
                     }}
@@ -225,6 +228,9 @@ export const ChangeAvatarModal: React.FC<ChangeAvatarModalProps> = ({
               src={previewUrl || currentSeller.avatar}
               alt={currentSeller.name}
               className="w-20 h-20 rounded-xl object-cover border-2 border-indigo-400 shadow-sm"
+              onLoad={(e) => {
+                (e.target as HTMLElement).style.display = '';
+              }}
               onError={(e) => {
                 (e.target as HTMLElement).style.display = 'none';
               }}
