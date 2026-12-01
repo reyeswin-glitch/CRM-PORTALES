@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock, 
+  LogOut,
   Menu,
   PlusCircle, 
   Send,
@@ -33,6 +34,8 @@ interface HeaderProps {
   onSelectDate?: (date: string | null) => void;
   pendingCount: number;
   isCloudConnected?: boolean;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 const NAV_ITEMS: { id: NavigationTab; label: string }[] = [
@@ -199,6 +202,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onSelectDate,
   pendingCount,
   isCloudConnected = true,
+  userEmail,
+  onSignOut,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const todayEcuadorStr = getEcuadorDateString();
@@ -396,6 +401,18 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <span className="hidden sm:inline">Registrar Venta</span>
               <span className="sm:hidden">Venta</span>
             </button>
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={userEmail ? `Cerrar sesión (${userEmail})` : 'Cerrar sesión'}
+                className="hidden md:flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold bg-slate-900/80 hover:bg-rose-950/90 text-slate-300 hover:text-rose-200 border border-indigo-500/30 hover:border-rose-500/50 transition-all cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Salir</span>
+              </button>
+            )}
 
             {/* Mobile & Tablet Hamburger Toggle (< 768px) */}
             <button
@@ -713,6 +730,27 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <PlusCircle className="w-4 h-4" />
                 <span>Registrar Venta</span>
               </button>
+
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    onSignOut();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Cerrar sesión</span>
+                  </div>
+                  {userEmail && (
+                    <span className="text-3xs text-rose-300/90 font-mono truncate max-w-[140px]">
+                      {userEmail}
+                    </span>
+                  )}
+                </button>
+              )}
 
             </div>
 

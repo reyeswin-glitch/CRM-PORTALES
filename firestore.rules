@@ -1,35 +1,263 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Connection test document
-    match /test/{testId} {
-      allow read, write: if true;
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
     }
 
-    // Production Logs: sales records (deletion protected by supervisor password in app)
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedUser() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'rodoqui3418@gmail.com',
+          'nandob434@gmail.com',
+          'jorgerubio1881@gmail.com'
+        ];
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || ((data[key] is int || data[key] is float) && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidProductionLog(data, docId) {
+      return data.keys().hasAll([
+          'id', 'date', 'sellerId', 'clientId', 'clientName', 'clientCompany',
+          'activityType', 'amount', 'outcome', 'syncedToCalendar', 'registeredAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'date', 'time', 'sellerId', 'sellerCompany', 'clientId',
+          'clientName', 'clientCompany', 'activityType', 'amount',
+          'productService', 'notes', 'outcome', 'nextFollowUpDate',
+          'nextFollowUpTime', 'nextFollowUpAction', 'syncedToCalendar', 'registeredAt'
+        ])
+        && data.id is string && data.id == docId && data.id.size() <= 128
+        && data.date is string && data.date.size() <= 20
+        && isOptString(data, 'time', 20)
+        && data.sellerId is string && data.sellerId in ['jorge', 'juan', 'rodolfo']
+        && isOptString(data, 'sellerCompany', 60)
+        && data.clientId is string && data.clientId.size() > 0 && data.clientId.size() <= 128
+        && data.clientName is string && data.clientName.size() <= 200
+        && data.clientCompany is string && data.clientCompany.size() <= 200
+        && data.activityType is string && data.activityType in [
+          'cotizacion_aprobada',
+          'venta_cerrada',
+          'reunion_presentacion',
+          'llamada_seguimiento',
+          'envio_propuesta',
+          'demostracion',
+          'negociacion_precio'
+        ]
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 100000000
+        && isOptString(data, 'productService', 500)
+        && isOptString(data, 'notes', 3000)
+        && data.outcome is string && data.outcome in ['exitoso', 'en_progreso', 'reprogramado', 'no_interesado']
+        && isOptString(data, 'nextFollowUpDate', 20)
+        && isOptString(data, 'nextFollowUpTime', 20)
+        && isOptString(data, 'nextFollowUpAction', 500)
+        && data.syncedToCalendar is bool
+        && data.registeredAt is string && data.registeredAt.size() <= 64;
+    }
+
+    function isValidClient(data, docId) {
+      return data.keys().hasAll(['id', 'name', 'company'])
+        && data.keys().hasOnly([
+          'id', 'name', 'photo', 'company', 'contactPerson', 'position',
+          'email', 'secondaryEmail', 'phone', 'secondaryPhone', 'city',
+          'address', 'assignedSellerId', 'stage', 'estimatedValue',
+          'probability', 'lastInteractionDate', 'nextFollowUpDate',
+          'notes', 'category', 'createdAt', 'updatedAt',
+          'lastUpdatedBySellerId', 'lastUpdatedByName', 'lastUpdatedBy',
+          'preferences', 'purchaseHistory', 'importantNotes'
+        ])
+        && data.id is string && data.id == docId && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.company is string && data.company.size() > 0 && data.company.size() <= 200
+        && isOptString(data, 'photo', 350000)
+        && isOptString(data, 'contactPerson', 200)
+        && isOptString(data, 'position', 200)
+        && isOptString(data, 'email', 200)
+        && isOptString(data, 'secondaryEmail', 200)
+        && isOptString(data, 'phone', 60)
+        && isOptString(data, 'secondaryPhone', 60)
+        && isOptString(data, 'city', 120)
+        && isOptString(data, 'address', 400)
+        && isOptString(data, 'assignedSellerId', 40)
+        && isOptString(data, 'stage', 40)
+        && isOptNumber(data, 'estimatedValue', 0, 100000000)
+        && isOptNumber(data, 'probability', 0, 100)
+        && isOptString(data, 'lastInteractionDate', 40)
+        && isOptString(data, 'nextFollowUpDate', 40)
+        && isOptString(data, 'notes', 3000)
+        && isOptString(data, 'category', 80)
+        && isOptString(data, 'createdAt', 64)
+        && isOptString(data, 'updatedAt', 64)
+        && isOptString(data, 'lastUpdatedBySellerId', 40)
+        && isOptString(data, 'lastUpdatedByName', 200)
+        && isOptString(data, 'lastUpdatedBy', 200)
+        && (!('preferences' in data) || data.preferences is map)
+        && (!('purchaseHistory' in data) || (data.purchaseHistory is list && data.purchaseHistory.size() <= 500))
+        && (!('importantNotes' in data) || (data.importantNotes is list && data.importantNotes.size() <= 500));
+    }
+
+    function isValidSeller(data, docId) {
+      return data.keys().hasAll(['id', 'name', 'dealerCompany', 'monthlyTarget'])
+        && data.keys().hasOnly([
+          'id', 'name', 'role', 'dealerCompany', 'avatar', 'phone',
+          'whatsappNumber', 'email', 'monthlyTarget', 'commissionRate',
+          'status', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && data.id in ['jorge', 'juan', 'rodolfo']
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && isOptString(data, 'role', 150)
+        && data.dealerCompany is string && data.dealerCompany in ['Surmotor', 'Lanzoty']
+        && isOptString(data, 'avatar', 350000)
+        && isOptString(data, 'phone', 60)
+        && isOptString(data, 'whatsappNumber', 60)
+        && isOptString(data, 'email', 200)
+        && (data.monthlyTarget is int || data.monthlyTarget is float) && data.monthlyTarget >= 0 && data.monthlyTarget <= 10000000
+        && isOptNumber(data, 'commissionRate', 0, 1)
+        && isOptString(data, 'status', 40)
+        && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidImportacion(data, docId) {
+      return data.keys().hasAll(['id', 'sellerId', 'aseguradora', 'placa', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'sellerId', 'sellerName', 'dealerCompany', 'clientId',
+          'aseguradora', 'clientPhoto', 'placa', 'items', 'codigo',
+          'item', 'descripcion', 'siniestroPoliza', 'fechaEntregaOfrecida',
+          'fechaEntregaReal', 'entregadoPorSellerId', 'entregadoPorNombre',
+          'notasEntrega', 'status', 'createdAt', 'deliveredAt'
+        ])
+        && data.id is string && data.id == docId && data.id.size() <= 128
+        && data.sellerId is string && data.sellerId in ['jorge', 'juan', 'rodolfo']
+        && isOptString(data, 'sellerName', 150)
+        && (!('dealerCompany' in data) || (data.dealerCompany is string && data.dealerCompany in ['Surmotor', 'Lanzoty']))
+        && isOptString(data, 'clientId', 128)
+        && data.aseguradora is string && data.aseguradora.size() > 0 && data.aseguradora.size() <= 200
+        && isOptString(data, 'clientPhoto', 350000)
+        && data.placa is string && data.placa.size() > 0 && data.placa.size() <= 20
+        && (!('items' in data) || (data.items is list && data.items.size() <= 100))
+        && isOptString(data, 'codigo', 150)
+        && isOptString(data, 'item', 200)
+        && isOptString(data, 'descripcion', 1000)
+        && isOptString(data, 'siniestroPoliza', 200)
+        && isOptString(data, 'fechaEntregaOfrecida', 40)
+        && isOptString(data, 'fechaEntregaReal', 40)
+        && isOptString(data, 'entregadoPorSellerId', 40)
+        && isOptString(data, 'entregadoPorNombre', 150)
+        && isOptString(data, 'notasEntrega', 1500)
+        && data.status is string && data.status in ['pendiente', 'entregado', 'cancelado']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && isOptString(data, 'deliveredAt', 64);
+    }
+
+    // --- Collection Rules ---
+
+    // Connection test document
+    match /test/{testId} {
+      allow get: if isAuthorizedUser() && isValidId(testId);
+      allow list, write: if false;
+    }
+
+    // Production Logs: shared team records
     match /logs/{logId} {
-      allow read, write: if true;
+      allow get: if isAuthorizedUser() && isValidId(logId);
+      allow list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() && isValidId(logId) && isValidProductionLog(incoming(), logId);
+      allow update: if isAuthorizedUser()
+        && isValidId(logId)
+        && isValidProductionLog(incoming(), logId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'time', 'sellerId', 'sellerCompany', 'clientId',
+          'clientName', 'clientCompany', 'activityType', 'amount',
+          'productService', 'notes', 'outcome', 'nextFollowUpDate',
+          'nextFollowUpTime', 'nextFollowUpAction', 'syncedToCalendar'
+        ]);
+      allow delete: if isAuthorizedUser() && isValidId(logId);
     }
 
     // Clients / Aseguradoras
     match /clients/{clientId} {
-      allow read, write: if true;
+      allow get: if isAuthorizedUser() && isValidId(clientId);
+      allow list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() && isValidId(clientId) && isValidClient(incoming(), clientId);
+      allow update: if isAuthorizedUser()
+        && isValidId(clientId)
+        && isValidClient(incoming(), clientId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'photo', 'company', 'contactPerson', 'position',
+          'email', 'secondaryEmail', 'phone', 'secondaryPhone', 'city',
+          'address', 'assignedSellerId', 'stage', 'estimatedValue',
+          'probability', 'lastInteractionDate', 'nextFollowUpDate',
+          'notes', 'category', 'updatedAt', 'lastUpdatedBySellerId',
+          'lastUpdatedByName', 'lastUpdatedBy', 'preferences',
+          'purchaseHistory', 'importantNotes'
+        ]);
+      allow delete: if isAuthorizedUser() && isValidId(clientId);
     }
 
     // Sellers & Metas
     match /sellers/{sellerId} {
-      allow read, write: if true;
+      allow get: if isAuthorizedUser() && isValidId(sellerId);
+      allow list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() && isValidId(sellerId) && isValidSeller(incoming(), sellerId);
+      allow update: if isAuthorizedUser()
+        && isValidId(sellerId)
+        && isValidSeller(incoming(), sellerId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'dealerCompany', 'avatar', 'phone',
+          'whatsappNumber', 'email', 'monthlyTarget', 'commissionRate',
+          'status', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
-    // Importaciones: Seguimiento de entregas con semáforo y control de eliminación
+    // Importaciones
     match /importaciones/{importId} {
-      allow read, write: if true;
-    }
-
-    // Default fallback
-    match /{document=**} {
-      allow read, write: if false;
+      allow get: if isAuthorizedUser() && isValidId(importId);
+      allow list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() && isValidId(importId) && isValidImportacion(incoming(), importId);
+      allow update: if isAuthorizedUser()
+        && isValidId(importId)
+        && isValidImportacion(incoming(), importId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sellerId', 'sellerName', 'dealerCompany', 'clientId',
+          'aseguradora', 'clientPhoto', 'placa', 'items', 'codigo',
+          'item', 'descripcion', 'siniestroPoliza', 'fechaEntregaOfrecida',
+          'fechaEntregaReal', 'entregadoPorSellerId', 'entregadoPorNombre',
+          'notasEntrega', 'status', 'deliveredAt'
+        ]);
+      allow delete: if isAuthorizedUser() && isValidId(importId);
     }
   }
 }

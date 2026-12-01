@@ -5,73 +5,94 @@
       "description": "Daily commercial activity or closed sale recorded by a seller",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "date": { "type": "string" },
-        "time": { "type": "string" },
-        "sellerId": { "type": "string" },
-        "sellerCompany": { "type": "string" },
-        "clientId": { "type": "string" },
-        "clientName": { "type": "string" },
-        "clientCompany": { "type": "string" },
-        "activityType": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "sellerId": { "type": "string", "enum": ["jorge", "juan", "rodolfo"] },
+        "sellerCompany": { "type": "string", "maxLength": 60 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 200 },
+        "clientCompany": { "type": "string", "maxLength": 200 },
+        "activityType": {
+          "type": "string",
+          "enum": [
+            "cotizacion_aprobada",
+            "venta_cerrada",
+            "reunion_presentacion",
+            "llamada_seguimiento",
+            "envio_propuesta",
+            "demostracion",
+            "negociacion_precio"
+          ]
+        },
         "amount": { "type": "number" },
-        "productService": { "type": "string" },
-        "notes": { "type": "string" },
-        "outcome": { "type": "string" },
+        "productService": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 3000 },
+        "outcome": {
+          "type": "string",
+          "enum": ["exitoso", "en_progreso", "reprogramado", "no_interesado"]
+        },
+        "nextFollowUpDate": { "type": "string", "maxLength": 20 },
+        "nextFollowUpTime": { "type": "string", "maxLength": 20 },
+        "nextFollowUpAction": { "type": "string", "maxLength": 500 },
         "syncedToCalendar": { "type": "boolean" },
-        "registeredAt": { "type": "string" }
+        "registeredAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "date", "sellerId", "amount", "activityType"]
+      "required": ["id", "date", "sellerId", "clientId", "clientName", "clientCompany", "activityType", "amount", "outcome", "syncedToCalendar", "registeredAt"]
     },
     "Client": {
       "title": "Client",
       "description": "Commercial account or insurance agency with contact info, purchase history, notes, and preferences",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "company": { "type": "string" },
-        "contactPerson": { "type": "string" },
-        "position": { "type": "string" },
-        "email": { "type": "string" },
-        "secondaryEmail": { "type": "string" },
-        "phone": { "type": "string" },
-        "secondaryPhone": { "type": "string" },
-        "city": { "type": "string" },
-        "address": { "type": "string" },
-        "assignedSellerId": { "type": "string" },
-        "stage": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "photo": { "type": "string", "maxLength": 350000 },
+        "company": { "type": "string", "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 200 },
+        "position": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 200 },
+        "secondaryEmail": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "secondaryPhone": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "assignedSellerId": { "type": "string", "maxLength": 40 },
+        "stage": { "type": "string", "maxLength": 40 },
         "estimatedValue": { "type": "number" },
         "probability": { "type": "number" },
-        "lastInteractionDate": { "type": "string" },
-        "nextFollowUpDate": { "type": "string" },
-        "notes": { "type": "string" },
-        "category": { "type": "string" },
+        "lastInteractionDate": { "type": "string", "maxLength": 40 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 3000 },
+        "category": { "type": "string", "maxLength": 80 },
         "preferences": { "type": "object" },
         "purchaseHistory": { "type": "array" },
         "importantNotes": { "type": "array" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" },
-        "lastUpdatedBy": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "lastUpdatedBySellerId": { "type": "string", "maxLength": 40 },
+        "lastUpdatedByName": { "type": "string", "maxLength": 200 },
+        "lastUpdatedBy": { "type": "string", "maxLength": 200 }
       },
-      "required": ["id", "company", "assignedSellerId", "stage"]
+      "required": ["id", "name", "company"]
     },
     "Seller": {
       "title": "Seller",
       "description": "Sales representative details and quota",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "role": { "type": "string" },
-        "dealerCompany": { "type": "string" },
-        "avatar": { "type": "string" },
-        "phone": { "type": "string" },
-        "whatsappNumber": { "type": "string" },
-        "email": { "type": "string" },
+        "id": { "type": "string", "enum": ["jorge", "juan", "rodolfo"] },
+        "name": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "maxLength": 150 },
+        "dealerCompany": { "type": "string", "enum": ["Surmotor", "Lanzoty"] },
+        "avatar": { "type": "string", "maxLength": 350000 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "whatsappNumber": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 200 },
         "monthlyTarget": { "type": "number" },
         "commissionRate": { "type": "number" },
-        "status": { "type": "string" }
+        "status": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "dealerCompany", "monthlyTarget"]
     },
@@ -80,22 +101,44 @@
       "description": "Imported items tracked by vehicle plate with seller, CRM client, and delay days measurement",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "sellerId": { "type": "string" },
-        "sellerName": { "type": "string" },
-        "dealerCompany": { "type": "string" },
-        "clientId": { "type": "string" },
-        "aseguradora": { "type": "string" },
-        "clientPhoto": { "type": "string" },
-        "placa": { "type": "string", "maxLength": 7 },
+        "id": { "type": "string", "maxLength": 128 },
+        "sellerId": { "type": "string", "enum": ["jorge", "juan", "rodolfo"] },
+        "sellerName": { "type": "string", "maxLength": 150 },
+        "dealerCompany": { "type": "string", "enum": ["Surmotor", "Lanzoty"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "aseguradora": { "type": "string", "maxLength": 200 },
+        "clientPhoto": { "type": "string", "maxLength": 350000 },
+        "placa": { "type": "string", "maxLength": 20 },
         "items": { "type": "array" },
-        "status": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "codigo": { "type": "string", "maxLength": 150 },
+        "item": { "type": "string", "maxLength": 200 },
+        "descripcion": { "type": "string", "maxLength": 1000 },
+        "siniestroPoliza": { "type": "string", "maxLength": 200 },
+        "fechaEntregaOfrecida": { "type": "string", "maxLength": 40 },
+        "fechaEntregaReal": { "type": "string", "maxLength": 40 },
+        "entregadoPorSellerId": { "type": "string", "maxLength": 40 },
+        "entregadoPorNombre": { "type": "string", "maxLength": 150 },
+        "notasEntrega": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pendiente", "entregado", "cancelado"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "deliveredAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "sellerId", "aseguradora", "placa", "status"]
+      "required": ["id", "sellerId", "aseguradora", "placa", "status", "createdAt"]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Read-only connection verification document",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      }
     }
   },
   "firestore": {
+    "/test/{testId}": {
+      "schema": "ConnectionTest",
+      "description": "Connection health check document"
+    },
     "/logs/{logId}": {
       "schema": "ProductionLog",
       "description": "Collection of production logs and sales records"

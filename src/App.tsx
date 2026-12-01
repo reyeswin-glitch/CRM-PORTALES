@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db, testFirestoreConnection, handleFirestoreError, OperationType } from './firebase';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { auth, db, testFirestoreConnection, handleFirestoreError, OperationType } from './firebase';
 import { resolveClientPhoto } from './utils/clientLogos';
 import { resolveSellerAvatar } from './utils/sellerAvatars';
+import { isAuthorizedLoginEmail } from './utils/authConfig';
+import { LoginScreen } from './components/LoginScreen';
 import { 
   INITIAL_SELLERS, 
   INITIAL_CLIENTS, 
@@ -380,10 +383,58 @@ export default function App() {
     }
   }, [importaciones]);
 
+  // Firebase Authentication Gate (strict allowlist + verified email)
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [, setAuthRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      if (user && !isAuthorizedLoginEmail(user.email)) {
+        setAuthError(
+          'Acceso denegado: este correo electrónico no está autorizado para ingresar a la aplicación.'
+        );
+        setAuthUser(null);
+        setAuthReady(true);
+        try {
+          await signOut(auth);
+        } catch {
+          // Ignored
+        }
+        return;
+      }
+      setAuthError(null);
+      setAuthUser(user);
+      setAuthReady(true);
+    });
+    return () => unsubscribeAuth();
+  }, []);
+
+  const isAuthAuthorized = Boolean(
+    authReady &&
+      authUser &&
+      isAuthorizedLoginEmail(authUser.email) &&
+      (authUser.emailVerified || auth.currentUser?.emailVerified)
+  );
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      // Ignored
+    }
+  };
+
   // Real-time Firestore Cloud Synchronization across all devices
   const [isCloudConnected, setIsCloudConnected] = useState(false);
 
   useEffect(() => {
+    if (!isAuthAuthorized) {
+      setIsCloudConnected(false);
+      return;
+    }
+
     testFirestoreConnection();
 
     // Listen for live sales across all devices
@@ -557,7 +608,7 @@ export default function App() {
       unsubscribeSellers();
       unsubscribeImportaciones();
     };
-  }, []);
+  }, [isAuthAuthorized]);
 
   // Protección activa: la aplicación no permite vaciar ni eliminar sus datos globales
 
@@ -1481,6 +1532,34 @@ export default function App() {
     }
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-blue-950 flex items-center justify-center p-6 text-white">
+        <div className="flex flex-col items-center gap-3">
+          <span className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 via-blue-500 to-cyan-400 flex items-center justify-center font-black text-base shadow-lg">
+            VS
+          </span>
+          <p className="text-xs font-semibold text-indigo-200 tracking-wide">
+            Verificando sesión...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthAuthorized) {
+    return (
+      <LoginScreen
+        authUser={authUser}
+        externalError={authError}
+        onVerificationConfirmed={() => {
+          setAuthUser(auth.currentUser);
+          setAuthRefreshTick((t) => t + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans w-full max-w-full">
       
@@ -1491,6 +1570,8 @@ export default function App() {
         onSelectSeller={setSelectedSellerId}
         selectedCompany={selectedCompany}
         isCloudConnected={isCloudConnected}
+        userEmail={authUser?.email || null}
+        onSignOut={handleSignOut}
         selectedMonth={selectedMonth}
         selectedDate={selectedDate}
         onSelectDate={handleSelectDate}
