@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Connection test document
+    match /test/{testId} {
+      allow read, write: if true;
+    }
+
+    // Production Logs: sales records (deletion protected by supervisor password in app)
+    match /logs/{logId} {
+      allow read, write: if true;
+    }
+
+    // Clients / Aseguradoras
+    match /clients/{clientId} {
+      allow read, write: if true;
+    }
+
+    // Sellers & Metas
+    match /sellers/{sellerId} {
+      allow read, write: if true;
+    }
+
+    // Importaciones: Seguimiento de entregas con semáforo y control de eliminación
+    match /importaciones/{importId} {
+      allow read, write: if true;
+    }
+
+    // Default fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

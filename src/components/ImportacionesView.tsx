@@ -1,0 +1,4127 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+  AlertTriangle, 
+  Calendar, 
+  CheckCircle2, 
+  Clock, 
+  Lock, 
+  Package, 
+  Plus, 
+  Search, 
+  User, 
+  X, 
+  FileCheck2, 
+  Trash2, 
+  Car, 
+  Sparkles,
+  KeyRound,
+  AlertCircle,
+  BellRing,
+  CheckCircle,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronUp,
+  Camera,
+  Image as ImageIcon,
+  RefreshCw,
+  Ban,
+  Pencil
+} from 'lucide-react';
+import { 
+  ImportacionItem, 
+  ImportacionRepuestoItem, 
+  ImportacionStatus, 
+  Seller, 
+  SellerId, 
+  DealerCompany, 
+  CompanyFilter,
+  Client 
+} from '../types';
+import { resolveClientPhoto } from '../utils/clientLogos';
+import { formatMonthSpanish, getCurrentMonthString, isCurrentMonth } from '../utils/calendar';
+
+interface ImportacionesViewProps {
+  importaciones: ImportacionItem[];
+  sellers: Seller[];
+  clients: Client[];
+  selectedCompany?: CompanyFilter;
+  onSelectCompany?: (company: CompanyFilter) => void;
+  selectedSellerId?: SellerId | 'all';
+  onSelectSeller?: (id: SellerId | 'all') => void;
+  selectedMonth?: string;
+  selectedDate?: string | null;
+  onAddImportacion: (item: Omit<ImportacionItem, 'id' | 'createdAt'>) => Promise<void>;
+  onMarkItemDelivered: (importacionId: string, itemId: string, fechaEntrega: string, notasEntrega?: string) => Promise<void>;
+  onCancelItem?: (importacionId: string, itemId: string, motivoCancelacion: string, supervisorCode: string) => Promise<void>;
+  onDeleteItem?: (importacionId: string, itemId: string, supervisorCode: string) => Promise<void>;
+  onUpdateOrderSellerCompany?: (
+    importacionIds: string[],
+    sellerId: SellerId,
+    dealerCompany: DealerCompany,
+    supervisorCode: string
+  ) => Promise<void>;
+  onSaveItemAccionEjecutada?: (
+    importacionId: string,
+    itemId: string,
+    accionEjecutada: string,
+    nuevaFechaEntrega: string,
+    accionFotoCorreo: string,
+    accionFotoCorreoNombre?: string,
+    asesorNombre?: string,
+    adminCode?: string
+  ) => Promise<void>;
+  onMarkAsDelivered?: (id: string, fechaEntregaReal: string, notasEntrega?: string) => Promise<void>;
+  onDeleteImportacion: (id: string, adminCode?: string) => Promise<void>;
+}
+
+type ConsolidatedRepuestoItem = ImportacionRepuestoItem & {
+  _sourceImportacionId?: string;
+};
+
+type ConsolidatedImportacionItem = ImportacionItem & {
+  _sourceIds?: string[];
+  items?: ConsolidatedRepuestoItem[];
+};
+
+// Compresión segura de fotografía de correo enviado al seguro (Data URL optimizada para Firestore <1MB)
+const compressEmailImage = (file: File): Promise<{ dataUrl: string; name: string }> => {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('El archivo debe ser una imagen (JPG, PNG, WEBP).'));
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      reject(new Error('La imagen supera el límite máximo permitido de 15 MB.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onerror = () => reject(new Error('Formato de imagen inválido o dañado.'));
+      img.onload = () => {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ dataUrl: String(reader.result), name: file.name });
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        resolve({ dataUrl: compressed, name: file.name });
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+};
+
+// Fecha actual en zona horaria oficial de Ecuador (America/Guayaquil UTC-5)
+export const getTodayEcuador = (): string => {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(new Date());
+};
+
+// Convierte una fecha YYYY-MM-DD o timestamp ISO a fecha YYYY-MM-DD en zona horaria de Ecuador
+const toEcuadorDateStr = (value?: string): string => {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return trimmed.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(d);
+};
+
+const itemHasMovementOnDate = (item: ImportacionRepuestoItem, targetDate: string): boolean => {
+  const candidates = [
+    item.createdAt,
+    item.fechaOfrecida,
+    item.nuevaFechaEntrega,
+    item.primeraFechaReagendada,
+    item.segundaFechaReagendada,
+    item.fechaEntrega,
+    item.accionEjecutadaAt,
+    item.primeraAccionEjecutadaAt,
+    item.segundaAccionEjecutadaAt,
+    item.fechaCancelacion,
+    item.canceladoAt,
+  ];
+  return candidates.some((val) => Boolean(val) && toEcuadorDateStr(val) === targetDate);
+};
+
+const importacionHasMovementOnDate = (imp: ConsolidatedImportacionItem, targetDate: string): boolean => {
+  const orderDates = [
+    imp.createdAt,
+    imp.fechaEntregaOfrecida,
+    imp.fechaEntregaReal,
+    imp.deliveredAt,
+  ];
+  if (orderDates.some((val) => Boolean(val) && toEcuadorDateStr(val) === targetDate)) {
+    return true;
+  }
+  return (imp.items || []).some((it) => itemHasMovementOnDate(it, targetDate));
+};
+
+// Formato legible e inmutable de la fecha/hora en que el asesor subió el registro (Ecuador UTC-5)
+export const formatUploadDateEcuador = (isoStr?: string): string => {
+  if (!isoStr) return 'Sin fecha registrada';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return isoStr;
+  return new Intl.DateTimeFormat('es-EC', {
+    timeZone: 'America/Guayaquil',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+};
+
+// Fecha mínima para nueva fecha de entrega (mañana en Ecuador, para salir del semáforo rojo)
+export const getTomorrowEcuador = (): string => {
+  const todayStr = getTodayEcuador();
+  const [y, m, d] = todayStr.split('-').map(Number);
+  const tomorrow = new Date(y, m - 1, d + 1, 12, 0, 0, 0);
+  const ty = tomorrow.getFullYear();
+  const tm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+  const td = String(tomorrow.getDate()).padStart(2, '0');
+  return `${ty}-${tm}-${td}`;
+};
+
+// Fecha efectiva para cálculo de semáforo y días de entrega (prioriza la última fecha ofrecida/reprogramada)
+export const getEffectiveTargetDate = (
+  item: Pick<ImportacionRepuestoItem, 'fechaOfrecida' | 'nuevaFechaEntrega' | 'segundaFechaReagendada'>
+): string => {
+  return item.nuevaFechaEntrega || item.segundaFechaReagendada || item.fechaOfrecida;
+};
+
+// Cálculo de días restantes de una fecha objetivo contra hoy en Ecuador
+export const getDiffDaysFromToday = (targetDateStr: string): number => {
+  if (!targetDateStr) return 0;
+  const [y, m, d] = targetDateStr.split('-').map(Number);
+  const target = new Date(y, m - 1, d, 0, 0, 0, 0);
+
+  const [ey, em, ed] = getTodayEcuador().split('-').map(Number);
+  const today = new Date(ey, em - 1, ed, 0, 0, 0, 0);
+
+  const diffMs = target.getTime() - today.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+};
+
+// Cálculo de días entre Fecha Ofrecida y Fecha de Entrega Real
+export const calculateDaysDifference = (fechaOfrecida: string, fechaEntrega?: string): number | null => {
+  if (!fechaOfrecida || !fechaEntrega) return null;
+  const [oy, om, od] = fechaOfrecida.split('-').map(Number);
+  const [ey, em, ed] = fechaEntrega.split('-').map(Number);
+  const dOfrecida = new Date(oy, om - 1, od, 0, 0, 0, 0);
+  const dEntrega = new Date(ey, em - 1, ed, 0, 0, 0, 0);
+  const diffMs = dEntrega.getTime() - dOfrecida.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+};
+
+// Tipos de estado de semáforo (y filtro aparte de ítems cancelados)
+export type SemaforoFilterType = 'todos' | 'rojo_hoy' | 'amarillo' | 'verde' | 'reagendado' | 'reagendado_2da' | 'entregados' | 'cancelados';
+
+export interface ItemSemaforoInfo {
+  nivel: 'rojo_hoy' | 'rojo_vencido' | 'amarillo' | 'verde' | 'reagendado' | 'entregado' | 'cancelado';
+  isReagendado: boolean;
+  isReagendado2da: boolean;
+  reagendamientoCount: number;
+  isRojo: boolean;
+  remainingDays: number | null;
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+  dotColor: string;
+}
+
+export const isItemReagendado = (item: ImportacionRepuestoItem): boolean => {
+  return item.status !== 'entregado' && item.status !== 'cancelado' && Boolean(item.nuevaFechaEntrega && item.accionEjecutada);
+};
+
+export const isItemReagendado2da = (item: ImportacionRepuestoItem): boolean => {
+  return (
+    item.status !== 'entregado' &&
+    item.status !== 'cancelado' &&
+    Boolean(item.nuevaFechaEntrega && item.accionEjecutada) &&
+    Boolean(item.segundaFechaReagendada || (item.reagendamientoCount ?? 0) >= 2)
+  );
+};
+
+export const isItemRojo = (item: ImportacionRepuestoItem): boolean => {
+  if (item.status === 'entregado' || item.status === 'cancelado') return false;
+  const effectiveDate = getEffectiveTargetDate(item);
+  return getDiffDaysFromToday(effectiveDate) <= 0;
+};
+
+// Determinación del Semáforo para un repuesto / ítem.
+// Todo reagendamiento (1ra o 2da vez) entra en el semáforo correspondiente (Rojo, Alerta 5 Días o A Tiempo)
+// calculado con su última fecha ofrecida, manteniendo además las banderas de reagendamiento.
+// Los ítems cancelados salen completamente de todos los semáforos.
+export const getItemSemaforo = (item: ImportacionRepuestoItem): ItemSemaforoInfo => {
+  const effectiveDate = getEffectiveTargetDate(item);
+  const isReag = Boolean(item.nuevaFechaEntrega && item.accionEjecutada);
+  const reagCount = item.reagendamientoCount ?? (item.segundaFechaReagendada ? 2 : (isReag ? 1 : 0));
+
+  if (item.status === 'cancelado') {
+    return {
+      nivel: 'cancelado',
+      isReagendado: false,
+      isReagendado2da: false,
+      reagendamientoCount: reagCount,
+      isRojo: false,
+      remainingDays: null,
+      label: item.fechaCancelacion ? `Cancelado (${item.fechaCancelacion})` : 'Ítem Cancelado',
+      shortLabel: 'Cancelado',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 font-bold',
+      dotColor: 'bg-slate-500',
+    };
+  }
+
+  const is2da = item.status !== 'entregado' && isReag && (Boolean(item.segundaFechaReagendada) || reagCount >= 2);
+  const effectiveReagCount = isReag ? Math.max(reagCount, 1) : 0;
+
+  if (item.status === 'entregado') {
+    const diff = item.diasDiferencia !== undefined 
+      ? item.diasDiferencia 
+      : calculateDaysDifference(effectiveDate, item.fechaEntrega);
+
+    return {
+      nivel: 'entregado',
+      isReagendado: false,
+      isReagendado2da: false,
+      reagendamientoCount: reagCount,
+      isRojo: false,
+      remainingDays: diff,
+      label: diff !== null && diff !== undefined 
+        ? (diff > 0 ? `+${diff} d demora` : diff === 0 ? '0 d (a tiempo)' : `${Math.abs(diff)} d anticipado`)
+        : 'Entregado',
+      shortLabel: 'Entregado',
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      dotColor: 'bg-emerald-500',
+    };
+  }
+
+  // Pendiente (normal, 1er o 2do reagendamiento): calculamos contra la última fecha ofrecida (Ecuador UTC-5)
+  const remainingDays = getDiffDaysFromToday(effectiveDate);
+
+  if (remainingDays === 0) {
+    // Se cumple HOY: Semáforo ROJO
+    return {
+      nivel: 'rojo_hoy',
+      isReagendado: isReag,
+      isReagendado2da: is2da,
+      reagendamientoCount: effectiveReagCount,
+      isRojo: true,
+      remainingDays: 0,
+      label: is2da ? '🔴 Reag. 2da vez • ¡Vence HOY!' : isReag ? '🔴 Reagendada • ¡Vence HOY!' : '¡Vence HOY!',
+      shortLabel: is2da ? 'Reag.2ª HOY' : isReag ? 'Reag. HOY' : 'HOY',
+      badgeClass: isReag
+        ? 'bg-rose-600 text-white border-purple-700 ring-2 ring-purple-400/60 shadow-xs animate-pulse font-black'
+        : 'bg-rose-600 text-white border-rose-700 shadow-xs animate-pulse font-black',
+      dotColor: 'bg-white',
+    };
+  }
+
+  if (remainingDays < 0) {
+    // Ya vencido: Semáforo ROJO
+    const overdue = Math.abs(remainingDays);
+    return {
+      nivel: 'rojo_vencido',
+      isReagendado: isReag,
+      isReagendado2da: is2da,
+      reagendamientoCount: effectiveReagCount,
+      isRojo: true,
+      remainingDays,
+      label: is2da
+        ? `🔴 Reag. 2da vez • Vencida (${overdue}d)`
+        : isReag
+          ? `🔴 Reagendada • Vencida (${overdue}d)`
+          : `Vencido (${overdue}d atrás)`,
+      shortLabel: is2da ? `Reag.2ª -${overdue}d` : isReag ? `Reag. -${overdue}d` : `Atrasado ${overdue}d`,
+      badgeClass: isReag
+        ? 'bg-rose-100 text-rose-900 border-rose-400 ring-1 ring-purple-400 font-bold'
+        : 'bg-rose-100 text-rose-900 border-rose-300 font-bold',
+      dotColor: 'bg-rose-600',
+    };
+  }
+
+  if (remainingDays >= 1 && remainingDays <= 5) {
+    // A 5 días o menos de la última fecha ofrecida: Semáforo AMARILLO (Alerta 5 Días)
+    return {
+      nivel: 'amarillo',
+      isReagendado: isReag,
+      isReagendado2da: is2da,
+      reagendamientoCount: effectiveReagCount,
+      isRojo: false,
+      remainingDays,
+      label: is2da
+        ? `Alerta ${remainingDays}d • Reag. 2da vez`
+        : isReag
+          ? `Alerta ${remainingDays}d • Reagendada`
+          : `Alerta: faltan ${remainingDays} día${remainingDays > 1 ? 's' : ''}`,
+      shortLabel: is2da ? `${remainingDays}d Reag.2ª` : isReag ? `${remainingDays}d Reag.` : `${remainingDays}d alerta`,
+      badgeClass: is2da
+        ? 'bg-amber-100 text-amber-900 border-amber-400 ring-1 ring-fuchsia-400 font-bold'
+        : isReag
+          ? 'bg-amber-100 text-amber-900 border-amber-400 ring-1 ring-purple-400 font-bold'
+          : 'bg-amber-100 text-amber-900 border-amber-300 font-bold',
+      dotColor: 'bg-amber-500',
+    };
+  }
+
+  // Más de 5 días de margen respecto a la última fecha ofrecida: Semáforo VERDE
+  return {
+    nivel: 'verde',
+    isReagendado: isReag,
+    isReagendado2da: is2da,
+    reagendamientoCount: effectiveReagCount,
+    isRojo: false,
+    remainingDays,
+    label: is2da
+      ? `A tiempo (${remainingDays}d) • Reag. 2da vez`
+      : isReag
+        ? `A tiempo (${remainingDays}d) • Reagendada`
+        : `A tiempo (${remainingDays}d)`,
+    shortLabel: is2da ? `${remainingDays}d Reag.2ª` : isReag ? `${remainingDays}d Reag.` : `${remainingDays}d a tiempo`,
+    badgeClass: is2da
+      ? 'bg-emerald-50 text-emerald-900 border-emerald-300 ring-1 ring-fuchsia-400 font-semibold'
+      : isReag
+        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 ring-1 ring-purple-400 font-semibold'
+        : 'bg-emerald-50 text-emerald-800 border-emerald-200 font-medium',
+    dotColor: 'bg-emerald-500',
+  };
+};
+
+// Verifica si un ítem individual coincide con la pestaña/estado de semáforo seleccionado
+export const itemMatchesSemaforoFilter = (
+  item: ImportacionRepuestoItem,
+  filter: SemaforoFilterType
+): boolean => {
+  if (filter === 'todos') return true;
+  if (filter === 'cancelados') return item.status === 'cancelado';
+  // Los ítems cancelados salen completamente de los semáforos y de entregados
+  if (item.status === 'cancelado') return false;
+
+  const itemSem = getItemSemaforo(item);
+  if (filter === 'rojo_hoy') {
+    return itemSem.isRojo;
+  }
+  if (filter === 'amarillo') return itemSem.nivel === 'amarillo';
+  if (filter === 'verde') return itemSem.nivel === 'verde';
+  if (filter === 'reagendado') return itemSem.isReagendado;
+  if (filter === 'reagendado_2da') return itemSem.isReagendado2da;
+  if (filter === 'entregados') return itemSem.nivel === 'entregado';
+  return true;
+};
+
+// Determinación del Semáforo general para una ORDEN (Placa completa)
+export interface CasoSemaforoInfo {
+  nivel: 'rojo_hoy' | 'rojo_vencido' | 'amarillo' | 'verde' | 'reagendado' | 'entregado' | 'cancelado';
+  badgeTitle: string;
+  badgeClass: string;
+  lightClass: string;
+  pendingCount: number;
+  urgentText: string;
+}
+
+export const getCasoSemaforo = (
+  items: ImportacionRepuestoItem[],
+  activeFilter: SemaforoFilterType = 'todos'
+): CasoSemaforoInfo => {
+  if (items.length === 0) {
+    return {
+      nivel: 'entregado',
+      badgeTitle: 'ORDEN VACÍA',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+      lightClass: 'bg-slate-400',
+      pendingCount: 0,
+      urgentText: 'Sin repuestos',
+    };
+  }
+
+  const cancelledItems = items.filter((it) => it.status === 'cancelado');
+  const activeItems = items.filter((it) => it.status !== 'cancelado');
+
+  if (activeFilter === 'cancelados' && cancelledItems.length > 0) {
+    return {
+      nivel: 'cancelado',
+      badgeTitle: `ÍTEMS CANCELADOS (${cancelledItems.length})`,
+      badgeClass: 'bg-slate-100 text-slate-800 border-slate-300 font-bold',
+      lightClass: 'bg-slate-500',
+      pendingCount: 0,
+      urgentText: 'Ítems cancelados por supervisor (fuera de semáforos)',
+    };
+  }
+
+  if (activeItems.length === 0 && cancelledItems.length > 0) {
+    return {
+      nivel: 'cancelado',
+      badgeTitle: 'SOLO ÍTEMS CANCELADOS',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 font-bold',
+      lightClass: 'bg-slate-500',
+      pendingCount: 0,
+      urgentText: 'Todos los ítems de esta orden fueron cancelados',
+    };
+  }
+
+  const pendingItems = activeItems.filter((it) => it.status !== 'entregado');
+  if (pendingItems.length === 0) {
+    return {
+      nivel: 'entregado',
+      badgeTitle: 'ORDEN ENTREGADA',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold',
+      lightClass: 'bg-emerald-500',
+      pendingCount: 0,
+      urgentText: cancelledItems.length > 0
+        ? 'Todos los repuestos activos entregados'
+        : 'Todos los repuestos entregados',
+    };
+  }
+
+  const itemsSem = pendingItems.map(getItemSemaforo);
+
+  // Cuando se visualiza específicamente la pestaña Reagendadas 2da vez
+  if (activeFilter === 'reagendado_2da') {
+    const reag2da = itemsSem.filter((s) => s.isReagendado2da);
+    if (reag2da.length > 0) {
+      const minDays = Math.min(...reag2da.map((s) => s.remainingDays ?? 0));
+      const isAlert5 = minDays >= 1 && minDays <= 5;
+      return {
+        nivel: minDays <= 0 ? 'rojo_vencido' : isAlert5 ? 'amarillo' : 'reagendado',
+        badgeTitle:
+          minDays === 0
+            ? 'REAGENDADA 2DA VEZ • 🔴 VENCE HOY'
+            : minDays < 0
+              ? `REAGENDADA 2DA VEZ • 🔴 VENCIDA (${Math.abs(minDays)}d)`
+              : isAlert5
+                ? `REAGENDADA 2DA VEZ • 🟡 ALERTA 5 DÍAS (${minDays}d)`
+                : `REAGENDADA 2DA VEZ • 🟢 A TIEMPO (${minDays}d)`,
+        badgeClass:
+          minDays <= 0
+            ? 'bg-rose-600 text-white border-fuchsia-700 ring-2 ring-fuchsia-300 shadow-sm font-black'
+            : isAlert5
+              ? 'bg-amber-100 text-amber-950 border-amber-400 ring-1 ring-fuchsia-400 font-bold'
+              : 'bg-fuchsia-100 text-fuchsia-950 border-fuchsia-300 font-bold',
+        lightClass: minDays <= 0 ? 'bg-white' : isAlert5 ? 'bg-amber-500' : 'bg-fuchsia-600',
+        pendingCount: pendingItems.length,
+        urgentText:
+          minDays <= 0
+            ? 'Orden reagendada por 2da vez cuya fecha ya se cumplió (gestión en Semáforo Rojo)'
+            : isAlert5
+              ? `Orden reagendada por 2da vez en Alerta 5 Días (${minDays}d para entrega)`
+              : 'Orden reagendada por 2da vez (conserva registro de 1ra y 2da fecha)',
+      };
+    }
+  }
+
+  // Cuando se visualiza específicamente la pestaña Reagendadas
+  if (activeFilter === 'reagendado') {
+    const reagendados = itemsSem.filter((s) => s.isReagendado);
+    if (reagendados.length > 0) {
+      const has2da = reagendados.some((s) => s.isReagendado2da);
+      const minDays = Math.min(...reagendados.map((s) => s.remainingDays ?? 0));
+      const isAlert5 = minDays >= 1 && minDays <= 5;
+      const tag = has2da ? 'REAGENDADA 2DA VEZ' : 'REAGENDADA';
+      return {
+        nivel: minDays <= 0 ? 'rojo_vencido' : isAlert5 ? 'amarillo' : 'reagendado',
+        badgeTitle:
+          minDays === 0
+            ? `${tag} • 🔴 VENCE HOY`
+            : minDays < 0
+              ? `${tag} • 🔴 VENCIDA (${Math.abs(minDays)}d)`
+              : isAlert5
+                ? `${tag} • 🟡 ALERTA 5 DÍAS (${minDays}d)`
+                : `${tag} • 🟢 A TIEMPO (${minDays}d)`,
+        badgeClass:
+          minDays <= 0
+            ? 'bg-rose-600 text-white border-purple-700 ring-2 ring-purple-300 shadow-sm font-black'
+            : isAlert5
+              ? 'bg-amber-100 text-amber-950 border-amber-400 ring-1 ring-purple-400 font-bold'
+              : has2da
+                ? 'bg-fuchsia-100 text-fuchsia-950 border-fuchsia-300 font-bold'
+                : 'bg-purple-100 text-purple-900 border-purple-300 font-bold',
+        lightClass: minDays <= 0 ? 'bg-white' : isAlert5 ? 'bg-amber-500' : has2da ? 'bg-fuchsia-600' : 'bg-purple-600',
+        pendingCount: pendingItems.length,
+        urgentText:
+          minDays <= 0
+            ? 'Orden reagendada cuya nueva fecha ya se cumplió (gestión en Semáforo Rojo)'
+            : isAlert5
+              ? `Orden reagendada en Alerta 5 Días (${minDays}d para entrega)`
+              : 'Orden reagendada (bloqueada para asesores)',
+      };
+    }
+  }
+
+  // 1. Si algún ítem pendiente (normal o reagendado) vence HOY -> ROJO prioritario
+  const rojosHoy = itemsSem.filter((s) => s.isRojo && s.remainingDays === 0);
+  if (rojosHoy.length > 0) {
+    const includesReag = rojosHoy.some((s) => s.isReagendado);
+    const includes2da = rojosHoy.some((s) => s.isReagendado2da);
+    return {
+      nivel: 'rojo_hoy',
+      badgeTitle: includes2da
+        ? 'SEMÁFORO ROJO • REAG. 2DA HOY'
+        : includesReag
+          ? 'SEMÁFORO ROJO • REAGENDADA HOY'
+          : 'SEMÁFORO ROJO: ¡VENCE HOY!',
+      badgeClass: 'bg-rose-600 text-white border-rose-700 shadow-md animate-pulse font-black',
+      lightClass: 'bg-white',
+      pendingCount: pendingItems.length,
+      urgentText: 'Repuesto(s) con fecha de entrega para HOY',
+    };
+  }
+
+  // 2. Si algún ítem pendiente (normal o reagendado) ya está vencido -> ROJO vencido
+  const rojosVencidos = itemsSem.filter((s) => s.isRojo && (s.remainingDays ?? 0) < 0);
+  if (rojosVencidos.length > 0) {
+    const includesReag = rojosVencidos.some((s) => s.isReagendado);
+    const includes2da = rojosVencidos.some((s) => s.isReagendado2da);
+    const maxOverdue = Math.max(...rojosVencidos.map((s) => Math.abs(s.remainingDays ?? 0)));
+    return {
+      nivel: 'rojo_vencido',
+      badgeTitle: includes2da
+        ? `SEMÁFORO ROJO • REAG. 2DA VENCIDA (${maxOverdue}d)`
+        : includesReag
+          ? `SEMÁFORO ROJO • REAG. VENCIDA (${maxOverdue}d)`
+          : 'SEMÁFORO ROJO: ATRASADA',
+      badgeClass: includesReag
+        ? 'bg-rose-100 text-rose-900 border-rose-400 ring-1 ring-purple-400 font-bold'
+        : 'bg-rose-100 text-rose-900 border-rose-300 font-bold',
+      lightClass: 'bg-rose-600',
+      pendingCount: pendingItems.length,
+      urgentText: 'Repuesto(s) con fecha ofrecida o reagendada expirada',
+    };
+  }
+
+  // 3. Si algún ítem (normal, 1er o 2do reagendamiento) está a 5 días o menos -> AMARILLO (ALERTA 5 DÍAS)
+  const amarillos = itemsSem.filter((s) => s.nivel === 'amarillo');
+  if (amarillos.length > 0) {
+    const minDays = Math.min(...amarillos.map((s) => s.remainingDays || 5));
+    const includesReag = amarillos.some((s) => s.isReagendado);
+    const includes2da = amarillos.some((s) => s.isReagendado2da);
+    return {
+      nivel: 'amarillo',
+      badgeTitle: includes2da
+        ? `SEMÁFORO AMARILLO: ALERTA (${minDays}d) • REAG. 2DA`
+        : includesReag
+          ? `SEMÁFORO AMARILLO: ALERTA (${minDays}d) • REAG.`
+          : `SEMÁFORO AMARILLO: ALERTA (${minDays}d)`,
+      badgeClass: includes2da
+        ? 'bg-amber-100 text-amber-950 border-amber-400 ring-1 ring-fuchsia-400 font-bold'
+        : includesReag
+          ? 'bg-amber-100 text-amber-950 border-amber-400 ring-1 ring-purple-400 font-bold'
+          : 'bg-amber-100 text-amber-900 border-amber-300 font-bold',
+      lightClass: 'bg-amber-500',
+      pendingCount: pendingItems.length,
+      urgentText: `Alerta: fecha ofrecida o reagendada a ${minDays} día(s)`,
+    };
+  }
+
+  // 4. Todos los ítems pendientes tienen más de 5 días de margen -> VERDE (A TIEMPO)
+  const minDays = Math.min(...itemsSem.map((s) => s.remainingDays || 99));
+  const includesReag = itemsSem.some((s) => s.isReagendado);
+  const includes2da = itemsSem.some((s) => s.isReagendado2da);
+  return {
+    nivel: 'verde',
+    badgeTitle: includes2da
+      ? `SEMÁFORO VERDE: A TIEMPO (${minDays}d) • REAG. 2DA`
+      : includesReag
+        ? `SEMÁFORO VERDE: A TIEMPO (${minDays}d) • REAG.`
+        : `SEMÁFORO VERDE: A TIEMPO (${minDays}d)`,
+    badgeClass: includes2da
+      ? 'bg-emerald-50 text-emerald-900 border-emerald-300 ring-1 ring-fuchsia-400 font-semibold'
+      : includesReag
+        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 ring-1 ring-purple-400 font-semibold'
+        : 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold',
+    lightClass: 'bg-emerald-500',
+    pendingCount: pendingItems.length,
+    urgentText: `A tiempo (${minDays} días de margen)`,
+  };
+};
+
+// Formulario temporal de fila de repuesto dentro de un caso (SIN fecha de entrega en registro inicial)
+interface FormRepuestoRow {
+  tempId: string;
+  codigo: string;
+  descripcion: string;
+  fechaOfrecida: string;
+}
+
+export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
+  importaciones,
+  sellers,
+  clients,
+  selectedCompany = 'all',
+  onSelectCompany,
+  selectedSellerId = 'all',
+  onSelectSeller,
+  selectedMonth = getCurrentMonthString(),
+  selectedDate = null,
+  onAddImportacion,
+  onMarkItemDelivered,
+  onCancelItem,
+  onDeleteItem,
+  onUpdateOrderSellerCompany,
+  onSaveItemAccionEjecutada,
+  onDeleteImportacion,
+}) => {
+  // Filtro principal por Semáforo / Estado
+  const [semaforoFilter, setSemaforoFilter] = useState<SemaforoFilterType>('todos');
+  const [localSellerFilter, setLocalSellerFilter] = useState<SellerId | 'all'>(selectedSellerId);
+  const [localCompanyFilter, setLocalCompanyFilter] = useState<CompanyFilter>(selectedCompany);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [clientFilter, setClientFilter] = useState('all');
+
+  // Sincronizar filtros locales cuando cambian los filtros globales del menú superior
+  useEffect(() => {
+    setLocalCompanyFilter(selectedCompany);
+  }, [selectedCompany]);
+
+  useEffect(() => {
+    setLocalSellerFilter(selectedSellerId);
+  }, [selectedSellerId]);
+
+  // Modal 1: Registrar Nuevo Caso de Importación
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Campos principales del Formulario: 1.- Asesor, 2.- Aseguradora (Base CRM), 3.- PLACA del Caso
+  const [formSellerId, setFormSellerId] = useState<SellerId>('jorge');
+  const [formClientId, setFormClientId] = useState<string>(() => clients[0]?.id || 'cli-01');
+  const [formPlaca, setFormPlaca] = useState('');
+  const [formError, setFormError] = useState('');
+
+  // Filas desplegables de repuestos para el caso (sin fecha de entrega inicial)
+  const [repuestoRows, setRepuestoRows] = useState<FormRepuestoRow[]>([
+    {
+      tempId: 'row-1',
+      codigo: '',
+      descripcion: '',
+      fechaOfrecida: (() => {
+        const d = new Date();
+        d.setDate(d.getDate() + 7);
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(d);
+      })(),
+    },
+  ]);
+
+  // Modal 2: Registrar Fecha de Entrega Real POR ÍTEM individual
+  const [deliveryTarget, setDeliveryTarget] = useState<{
+    importacionId: string;
+    item: ImportacionRepuestoItem;
+    placa: string;
+    aseguradora: string;
+  } | null>(null);
+  const [deliveryDate, setDeliveryDate] = useState(getTodayEcuador());
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [deliveryError, setDeliveryError] = useState('');
+  const [isSavingDelivery, setIsSavingDelivery] = useState(false);
+
+  // Modal 2B: Cancelar ÍTEM Individual (Protegido con Contraseña de Supervisor)
+  const [cancelTarget, setCancelTarget] = useState<{
+    importacionId: string;
+    item: ImportacionRepuestoItem;
+    placa: string;
+    aseguradora: string;
+  } | null>(null);
+  const [cancelMotivo, setCancelMotivo] = useState('');
+  const [cancelSupervisorCode, setCancelSupervisorCode] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const [isSavingCancel, setIsSavingCancel] = useState(false);
+
+  // Modal 2C: Eliminar ÍTEM Individual (Protegido con Contraseña de Supervisor)
+  const [itemToDeleteSingle, setItemToDeleteSingle] = useState<{
+    importacionId: string;
+    item: ImportacionRepuestoItem;
+    placa: string;
+    aseguradora: string;
+    isLastItem: boolean;
+  } | null>(null);
+  const [deleteItemSupervisorCode, setDeleteItemSupervisorCode] = useState('');
+  const [deleteItemError, setDeleteItemError] = useState('');
+  const [isDeletingSingleItem, setIsDeletingSingleItem] = useState(false);
+
+  // Modal 2D: Modificar Vendedor y Empresa de Orden (Protegido con Contraseña de Supervisor)
+  const [orderToEditSeller, setOrderToEditSeller] = useState<ConsolidatedImportacionItem | null>(null);
+  const [editSellerId, setEditSellerId] = useState<SellerId>('jorge');
+  const [editDealerCompany, setEditDealerCompany] = useState<DealerCompany>('Surmotor');
+  const [editOrderSupervisorCode, setEditOrderSupervisorCode] = useState('');
+  const [editOrderError, setEditOrderError] = useState('');
+  const [isSavingOrderEdit, setIsSavingOrderEdit] = useState(false);
+
+  // Modal 3: Eliminación Protegida de Caso con Código de Administrador
+  const [itemToDelete, setItemToDelete] = useState<ConsolidatedImportacionItem | null>(null);
+  const [adminCodeInput, setAdminCodeInput] = useState('');
+  const [adminCodeError, setAdminCodeError] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Control de órdenes desplegadas (repuestos colapsados por defecto hasta que el usuario los despliegue)
+  const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
+  const toggleOrderExpanded = (ordenId: string) => {
+    setExpandedOrders((prev) => ({ ...prev, [ordenId]: !prev[ordenId] }));
+  };
+
+  // Modal 5: Registrar / Editar (Admin) ACCIÓN EJECUTADA, NUEVA FECHA y FOTO CORREO por ítem
+  const [accionTarget, setAccionTarget] = useState<{
+    importacionId: string;
+    item: ImportacionRepuestoItem;
+    placa: string;
+    aseguradora: string;
+    sellerName: string;
+    semLabel: string;
+    isEditMode: boolean;
+  } | null>(null);
+  const [accionText, setAccionText] = useState('');
+  const [accionNuevaFecha, setAccionNuevaFecha] = useState(getTomorrowEcuador());
+  const [accionAdvisorName, setAccionAdvisorName] = useState('');
+  const [accionFotoCorreo, setAccionFotoCorreo] = useState('');
+  const [accionFotoCorreoNombre, setAccionFotoCorreoNombre] = useState('');
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  const [accionAdminCode, setAccionAdminCode] = useState('');
+  const [accionError, setAccionError] = useState('');
+  const [isSavingAccion, setIsSavingAccion] = useState(false);
+
+  // Lightbox para ver fotografía del correo enviado al seguro en tamaño completo
+  const [photoPreview, setPhotoPreview] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
+
+  // Cliente seleccionado en el formulario para mostrar su foto como guía
+  const selectedFormClient = useMemo(() => {
+    return clients.find((c) => c.id === formClientId) || clients[0];
+  }, [clients, formClientId]);
+
+  // Placa normalizada y validada (exactamente 7 caracteres)
+  const isPlacaValid = formPlaca.trim().length === 7;
+
+  // Manejo de cambio en campo PLACA (máximo 7 caracteres, mayúsculas, sin espacios ni símbolos)
+  const handlePlacaChange = (val: string) => {
+    const cleaned = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+    setFormPlaca(cleaned);
+  };
+
+  // Agregar fila adicional de repuesto al caso
+  const handleAddRepuestoRow = () => {
+    const defaultOfrecida = new Date();
+    defaultOfrecida.setDate(defaultOfrecida.getDate() + 7);
+    const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(defaultOfrecida);
+
+    setRepuestoRows((prev) => [
+      ...prev,
+      {
+        tempId: `row-${Date.now()}-${Math.random()}`,
+        codigo: '',
+        descripcion: '',
+        fechaOfrecida: dateStr,
+      },
+    ]);
+  };
+
+  // Eliminar fila de repuesto antes de guardar
+  const handleRemoveRepuestoRow = (tempId: string) => {
+    if (repuestoRows.length <= 1) {
+      setFormError('Debe existir al menos un ítem o repuesto para registrar el caso.');
+      return;
+    }
+    setRepuestoRows((prev) => prev.filter((r) => r.tempId !== tempId));
+  };
+
+  // Actualizar un campo de una fila de repuesto
+  const handleUpdateRepuestoRow = (tempId: string, field: keyof FormRepuestoRow, value: string) => {
+    setRepuestoRows((prev) =>
+      prev.map((row) => (row.tempId === tempId ? { ...row, [field]: value } : row))
+    );
+  };
+
+  // Envío del Formulario de Registro de Caso (SIN fecha de entrega)
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (formPlaca.length !== 7) {
+      setFormError('La PLACA del caso debe contener exactamente 7 caracteres alfanuméricos (ej: PCH1234).');
+      return;
+    }
+
+    if (!formClientId) {
+      setFormError('Por favor selecciona una Aseguradora / Cliente de la base compartida del CRM.');
+      return;
+    }
+
+    // Validar filas de repuestos
+    for (let i = 0; i < repuestoRows.length; i++) {
+      const row = repuestoRows[i];
+      if (!row.codigo.trim()) {
+        setFormError(`Por favor completa el CÓDIGO en el ítem #${i + 1}.`);
+        return;
+      }
+      if (!row.descripcion.trim()) {
+        setFormError(`Por favor completa la DESCRIPCIÓN en el ítem #${i + 1}.`);
+        return;
+      }
+      if (!row.fechaOfrecida) {
+        setFormError(`Por favor selecciona la FECHA OFRECIDA en el ítem #${i + 1}.`);
+        return;
+      }
+    }
+
+    const sellerObj = sellers.find((s) => s.id === formSellerId) || sellers[0];
+    const clientObj = clients.find((c) => c.id === formClientId) || clients[0];
+    const dealerCompany: DealerCompany = sellerObj.dealerCompany || (sellerObj.id === 'rodolfo' ? 'Lanzoty' : 'Surmotor');
+
+    const nowIso = new Date().toISOString();
+
+    // Todos los ítems inician como 'pendiente' sin fecha de entrega y con fecha de registro automática no editable
+    const mappedItems: ImportacionRepuestoItem[] = repuestoRows.map((r, idx) => ({
+      id: `rep-${Date.now()}-${idx}`,
+      codigo: r.codigo.trim(),
+      descripcion: r.descripcion.trim(),
+      fechaOfrecida: r.fechaOfrecida,
+      status: 'pendiente',
+      createdAt: nowIso,
+    }));
+
+    setIsSubmitting(true);
+    try {
+      await onAddImportacion({
+        sellerId: formSellerId,
+        sellerName: sellerObj.name,
+        dealerCompany,
+        clientId: clientObj.id,
+        aseguradora: clientObj.company || clientObj.name,
+        clientPhoto: clientObj.photo || resolveClientPhoto(clientObj),
+        placa: formPlaca,
+        items: mappedItems,
+        // Compatibilidad retroactiva
+        codigo: mappedItems[0]?.codigo,
+        descripcion: mappedItems[0]?.descripcion,
+        fechaEntregaOfrecida: mappedItems[0]?.fechaOfrecida,
+        status: 'pendiente',
+      });
+
+      // Limpiar formulario
+      setFormPlaca('');
+      const defaultOfrecida = new Date();
+      defaultOfrecida.setDate(defaultOfrecida.getDate() + 7);
+      const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(defaultOfrecida);
+      setRepuestoRows([
+        {
+          tempId: 'row-1',
+          codigo: '',
+          descripcion: '',
+          fechaOfrecida: dateStr,
+        },
+      ]);
+      setIsCreateModalOpen(false);
+    } catch (err: any) {
+      setFormError(err.message || 'Error al guardar el caso de importación.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Envío de Registro de Entrega Real POR ÍTEM individual
+  const handleSaveDeliverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deliveryTarget) return;
+    setDeliveryError('');
+
+    if (!deliveryDate) {
+      setDeliveryError('Por favor selecciona la fecha de entrega de este ítem.');
+      return;
+    }
+
+    // Regla estricta: NO puede ser inferior a la fecha del día en curso
+    const today = getTodayEcuador();
+    if (deliveryDate < today) {
+      setDeliveryError(`La fecha de entrega no puede ser inferior a la fecha del día en curso (${today}).`);
+      return;
+    }
+
+    setIsSavingDelivery(true);
+    try {
+      await onMarkItemDelivered(
+        deliveryTarget.importacionId,
+        deliveryTarget.item.id,
+        deliveryDate,
+        deliveryNotes.trim()
+      );
+      setDeliveryTarget(null);
+      setDeliveryNotes('');
+      setDeliveryError('');
+    } catch (err: any) {
+      setDeliveryError(err.message || 'Error al registrar la fecha de entrega del ítem.');
+    } finally {
+      setIsSavingDelivery(false);
+    }
+  };
+
+  // Envío de Cancelación de ÍTEM Individual (con contraseña de supervisor y fecha automática de hoy)
+  const handleCancelItemSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget || !onCancelItem) return;
+    setCancelError('');
+
+    if (!cancelMotivo.trim()) {
+      setCancelError('Por favor ingresa el motivo de cancelación de este ítem.');
+      return;
+    }
+
+    if (cancelSupervisorCode.trim() !== '2222') {
+      setCancelError('Contraseña de supervisor incorrecta. Solo un supervisor autorizado puede cancelar ítems.');
+      return;
+    }
+
+    setIsSavingCancel(true);
+    try {
+      await onCancelItem(
+        cancelTarget.importacionId,
+        cancelTarget.item.id,
+        cancelMotivo.trim(),
+        cancelSupervisorCode.trim()
+      );
+      setCancelTarget(null);
+      setCancelMotivo('');
+      setCancelSupervisorCode('');
+      setCancelError('');
+    } catch (err: any) {
+      setCancelError(err.message || 'Error al cancelar el ítem.');
+    } finally {
+      setIsSavingCancel(false);
+    }
+  };
+
+  // Envío de Eliminación de ÍTEM Individual (con contraseña de supervisor)
+  const handleDeleteSingleItemSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemToDeleteSingle || !onDeleteItem) return;
+    setDeleteItemError('');
+
+    if (deleteItemSupervisorCode.trim() !== '2222') {
+      setDeleteItemError('Contraseña de supervisor incorrecta. Solo un supervisor autorizado puede eliminar ítems.');
+      return;
+    }
+
+    setIsDeletingSingleItem(true);
+    try {
+      await onDeleteItem(
+        itemToDeleteSingle.importacionId,
+        itemToDeleteSingle.item.id,
+        deleteItemSupervisorCode.trim()
+      );
+      setItemToDeleteSingle(null);
+      setDeleteItemSupervisorCode('');
+      setDeleteItemError('');
+    } catch (err: any) {
+      setDeleteItemError(err.message || 'Error al eliminar el ítem.');
+    } finally {
+      setIsDeletingSingleItem(false);
+    }
+  };
+
+  // Envío de Modificación de Vendedor y Empresa de la Orden (con contraseña de supervisor)
+  const handleEditOrderSellerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orderToEditSeller || !onUpdateOrderSellerCompany) return;
+    setEditOrderError('');
+
+    if (editOrderSupervisorCode.trim() !== '2222') {
+      setEditOrderError('Contraseña de supervisor incorrecta. Solo un supervisor autorizado puede modificar vendedor y empresa.');
+      return;
+    }
+
+    setIsSavingOrderEdit(true);
+    try {
+      const targetIds =
+        orderToEditSeller._sourceIds && orderToEditSeller._sourceIds.length > 0
+          ? orderToEditSeller._sourceIds
+          : [orderToEditSeller.id];
+      await onUpdateOrderSellerCompany(
+        targetIds,
+        editSellerId,
+        editDealerCompany,
+        editOrderSupervisorCode.trim()
+      );
+      setOrderToEditSeller(null);
+      setEditOrderSupervisorCode('');
+      setEditOrderError('');
+    } catch (err: any) {
+      setEditOrderError(err.message || 'Error al actualizar vendedor y empresa.');
+    } finally {
+      setIsSavingOrderEdit(false);
+    }
+  };
+
+  // Manejo de carga y compresión de fotografía del correo enviado al seguro
+  const handleEmailPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAccionError('');
+    setIsProcessingPhoto(true);
+    try {
+      const { dataUrl, name } = await compressEmailImage(file);
+      setAccionFotoCorreo(dataUrl);
+      setAccionFotoCorreoNombre(name);
+    } catch (err: any) {
+      setAccionError(err.message || 'No se pudo procesar la fotografía del correo.');
+    } finally {
+      setIsProcessingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  // Envío de Registro o Edición (con contraseña de administrador para reagendadas)
+  const handleSaveAccionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accionTarget || !onSaveItemAccionEjecutada) return;
+    setAccionError('');
+
+    const hasExistingData = Boolean(
+      accionTarget.isEditMode ||
+      accionTarget.item.accionEjecutada ||
+      accionTarget.item.nuevaFechaEntrega ||
+      accionTarget.item.accionFotoCorreo
+    );
+
+    const targetEffectiveDate = getEffectiveTargetDate(accionTarget.item);
+    const isOverdueNotManagedSameDay = Boolean(targetEffectiveDate && getDiffDaysFromToday(targetEffectiveDate) < 0);
+    const requiresAdmin = hasExistingData || isOverdueNotManagedSameDay;
+
+    if (requiresAdmin) {
+      if (accionAdminCode.trim() !== '2222') {
+        setAccionError(
+          hasExistingData
+            ? 'Contraseña de administrador incorrecta. Las órdenes reagendadas no pueden volver a reagendarse sin autorización.'
+            : 'Contraseña de administrador incorrecta. Al no gestionarse el mismo día de su fecha ofrecida, requiere clave de administrador.'
+        );
+        return;
+      }
+    } else {
+      // Primer registro el mismo día: exclusivo cuando el semáforo rojo está encendido para el ítem (HOY)
+      const semCheck = getItemSemaforo(accionTarget.item);
+      if (semCheck.nivel !== 'rojo_hoy' && semCheck.nivel !== 'rojo_vencido') {
+        setAccionError('Esta actividad solo está habilitada cuando el semáforo rojo está encendido para el ítem.');
+        return;
+      }
+    }
+
+    if (!accionText.trim()) {
+      setAccionError('El campo ACCIÓN EJECUTADA es obligatorio.');
+      return;
+    }
+
+    const today = getTodayEcuador();
+    if (!accionNuevaFecha) {
+      setAccionError('La NUEVA FECHA DE ENTREGA es obligatoria.');
+      return;
+    }
+
+    if (accionNuevaFecha <= today) {
+      setAccionError(`La NUEVA FECHA DE ENTREGA debe ser posterior al día de hoy (${today}) para salir del semáforo rojo y reiniciar el conteo.`);
+      return;
+    }
+
+    if (!accionFotoCorreo.trim()) {
+      setAccionError('Es obligatorio subir la fotografía del correo electrónico enviado al seguro.');
+      return;
+    }
+
+    setIsSavingAccion(true);
+    try {
+      await onSaveItemAccionEjecutada(
+        accionTarget.importacionId,
+        accionTarget.item.id,
+        accionText.trim(),
+        accionNuevaFecha,
+        accionFotoCorreo,
+        accionFotoCorreoNombre || 'correo-seguro.jpg',
+        accionAdvisorName.trim() || accionTarget.sellerName,
+        requiresAdmin ? accionAdminCode.trim() : undefined
+      );
+      setAccionTarget(null);
+      setAccionText('');
+      setAccionNuevaFecha(getTomorrowEcuador());
+      setAccionFotoCorreo('');
+      setAccionFotoCorreoNombre('');
+      setAccionAdminCode('');
+      setAccionError('');
+    } catch (err: any) {
+      setAccionError(err.message || 'Error al registrar la acción ejecutada.');
+    } finally {
+      setIsSavingAccion(false);
+    }
+  };
+
+  // Confirmar Eliminación de Orden con Código de Administrador
+  const handleConfirmAdminDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminCodeError('');
+
+    if (adminCodeInput.trim() !== '2222') {
+      setAdminCodeError('Código de administrador incorrecto. Solo el administrador autorizado puede eliminar órdenes.');
+      return;
+    }
+
+    if (!itemToDelete) return;
+
+    setIsDeleting(true);
+    try {
+      const idsToDelete = itemToDelete._sourceIds && itemToDelete._sourceIds.length > 0
+        ? itemToDelete._sourceIds
+        : [itemToDelete.id];
+      for (const docId of idsToDelete) {
+        await onDeleteImportacion(docId, adminCodeInput.trim());
+      }
+      setItemToDelete(null);
+      setAdminCodeInput('');
+    } catch (err: any) {
+      setAdminCodeError(err.message || 'Error al eliminar la orden.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // 0) Consolidar órdenes activas con la misma PLACA para evitar duplicidad de órdenes por placa
+  const consolidatedImportaciones = useMemo<ConsolidatedImportacionItem[]>(() => {
+    const sorted = [...importaciones].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const activeByPlaca = new Map<string, ConsolidatedImportacionItem>();
+    const result: ConsolidatedImportacionItem[] = [];
+
+    sorted.forEach((imp) => {
+      const rawItems: ImportacionRepuestoItem[] =
+        imp.items && imp.items.length > 0
+          ? imp.items
+          : imp.codigo
+          ? [
+              {
+                id: `legacy-${imp.id}`,
+                codigo: imp.codigo || imp.item || 'N/A',
+                descripcion: imp.descripcion || '',
+                fechaOfrecida: imp.fechaEntregaOfrecida || getTodayEcuador(),
+                fechaEntrega: imp.fechaEntregaReal,
+                diasDiferencia: calculateDaysDifference(imp.fechaEntregaOfrecida || '', imp.fechaEntregaReal) || undefined,
+                status: imp.status,
+              },
+            ]
+          : [];
+
+      const taggedItems: ConsolidatedRepuestoItem[] = rawItems.map((it) => ({
+        ...it,
+        _sourceImportacionId: imp.id,
+      }));
+
+      const placaKey = (imp.placa || '').trim().toUpperCase();
+      const hasPending = taggedItems.length > 0
+        ? taggedItems.some((it) => it.status !== 'entregado' && it.status !== 'cancelado')
+        : imp.status !== 'entregado' && imp.status !== 'cancelado';
+
+      if (placaKey && hasPending) {
+        const existing = activeByPlaca.get(placaKey);
+        if (existing) {
+          const existingIds = new Set((existing.items || []).map((x) => x.id));
+          const mergedItems = [
+            ...(existing.items || []),
+            ...taggedItems.filter((x) => !existingIds.has(x.id)),
+          ];
+          existing.items = mergedItems;
+          existing._sourceIds = [...(existing._sourceIds || [existing.id]), imp.id];
+        } else {
+          const entry: ConsolidatedImportacionItem = {
+            ...imp,
+            items: taggedItems,
+            _sourceIds: [imp.id],
+          };
+          activeByPlaca.set(placaKey, entry);
+          result.push(entry);
+        }
+      } else {
+        result.push({
+          ...imp,
+          items: taggedItems,
+          _sourceIds: [imp.id],
+        });
+      }
+    });
+
+    return result;
+  }, [importaciones]);
+
+  const existingActiveForPlaca = useMemo(() => {
+    if (!isPlacaValid) return undefined;
+    const key = formPlaca.trim().toUpperCase();
+    return consolidatedImportaciones.find((imp) => {
+      if ((imp.placa || '').trim().toUpperCase() !== key) return false;
+      const items = imp.items || [];
+      return items.length > 0
+        ? items.some((it) => it.status !== 'entregado' && it.status !== 'cancelado')
+        : imp.status !== 'entregado' && imp.status !== 'cancelado';
+    });
+  }, [consolidatedImportaciones, formPlaca, isPlacaValid]);
+
+  const isHistoricalMonthFilter = Boolean(selectedMonth && selectedMonth !== 'all' && !isCurrentMonth(selectedMonth));
+
+  // 1) Filtros base (Placa, Código, Descripción, Asesor, Empresa, Cliente/Aseguradora, Mes histórico o Día específico)
+  // Se aplican a TODO, incluyendo todos los cuadros de Contadores y la lista de Órdenes
+  const baseFilteredImportaciones = useMemo(() => {
+    return consolidatedImportaciones.filter((imp) => {
+      // Filtro de Día Específico (cualquier movimiento ocurrido ese día)
+      if (selectedDate) {
+        if (!importacionHasMovementOnDate(imp, selectedDate)) return false;
+      } else if (isHistoricalMonthFilter && selectedMonth) {
+        // Filtro de Mes Histórico (solo cuando el usuario consulta un mes pasado específico)
+        const matchesMonth =
+          (imp.createdAt && imp.createdAt.startsWith(selectedMonth)) ||
+          (imp.fechaEntregaOfrecida && imp.fechaEntregaOfrecida.startsWith(selectedMonth)) ||
+          (imp.fechaEntregaReal && imp.fechaEntregaReal.startsWith(selectedMonth)) ||
+          (imp.items || []).some(
+            (it) =>
+              (it.fechaOfrecida && it.fechaOfrecida.startsWith(selectedMonth)) ||
+              (it.createdAt && it.createdAt.startsWith(selectedMonth)) ||
+              (it.fechaEntrega && it.fechaEntrega.startsWith(selectedMonth)) ||
+              (it.fechaCancelacion && it.fechaCancelacion.startsWith(selectedMonth))
+          );
+        if (!matchesMonth) return false;
+      }
+
+      // Filtro de Asesor
+      if (localSellerFilter !== 'all' && imp.sellerId !== localSellerFilter) return false;
+
+      // Filtro de Empresa
+      if (localCompanyFilter !== 'all' && imp.dealerCompany !== localCompanyFilter) return false;
+
+      // Filtro de Aseguradora / Cliente
+      if (clientFilter !== 'all') {
+        const matchesClient = imp.clientId === clientFilter || imp.aseguradora.toLowerCase().includes(clientFilter.toLowerCase());
+        if (!matchesClient) return false;
+      }
+
+      // Buscador libre (Placa, Orden, Código, Descripción, Aseguradora, Asesor)
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchPlaca = (imp.placa || '').toLowerCase().includes(q);
+        const matchAseg = (imp.aseguradora || '').toLowerCase().includes(q);
+        const matchSeller = (imp.sellerName || '').toLowerCase().includes(q);
+        const matchItems = (imp.items || []).some(
+          (it) => it.codigo.toLowerCase().includes(q) || it.descripcion.toLowerCase().includes(q)
+        );
+        const matchOldCodigo = (imp.codigo || imp.item || '').toLowerCase().includes(q);
+        const matchOldDesc = (imp.descripcion || '').toLowerCase().includes(q);
+
+        if (!matchPlaca && !matchAseg && !matchSeller && !matchItems && !matchOldCodigo && !matchOldDesc) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [consolidatedImportaciones, selectedDate, isHistoricalMonthFilter, selectedMonth, localSellerFilter, localCompanyFilter, clientFilter, searchQuery]);
+
+  // 2) Métricas y Estadísticas Dinámicas (sobre los filtros activos) con ÓRDENES y REPUESTOS en cada cuadro
+  // Los ítems CANCELADOS se registran en su contador aparte y NO forman parte de los contadores ni semáforos activos.
+  const stats = useMemo(() => {
+    const totalOrdenes = baseFilteredImportaciones.length;
+    let totalItems = 0; // Ítems activos (excluye cancelados)
+    let itemsPendientes = 0;
+    let itemsEntregados = 0;
+    let itemsCancelados = 0;
+    let ordenesConCancelados = 0;
+    let totalDiasDemoraEntregados = 0;
+    let contadorEntregadosConCalculo = 0;
+
+    let ordenesVencenHoy = 0;
+    let repuestosOrdenesVencenHoy = 0;
+
+    let ordenesAlertas5Dias = 0;
+    let repuestosOrdenesAlertas5Dias = 0;
+
+    let ordenesATiempo = 0;
+    let repuestosOrdenesATiempo = 0;
+
+    let ordenesReagendadas = 0;
+    let repuestosOrdenesReagendadas = 0;
+
+    let ordenesReagendadas2da = 0;
+    let repuestosOrdenesReagendadas2da = 0;
+
+    let ordenesEntregadas = 0;
+    let repuestosOrdenesEntregadas = 0;
+
+    baseFilteredImportaciones.forEach((imp) => {
+      const itemsList = imp.items && imp.items.length > 0 ? imp.items : (
+        imp.codigo ? [{
+          id: imp.id,
+          codigo: imp.codigo || imp.item || 'N/A',
+          descripcion: imp.descripcion || '',
+          fechaOfrecida: imp.fechaEntregaOfrecida || '',
+          fechaEntrega: imp.fechaEntregaReal,
+          diasDiferencia: calculateDaysDifference(imp.fechaEntregaOfrecida || '', imp.fechaEntregaReal) || undefined,
+          status: imp.status,
+        }] : []
+      );
+
+      let hasRojoHoy = false;
+      let countRojoHoy = 0;
+      let hasAlerta5 = false;
+      let countAlerta5 = 0;
+      let hasATiempo = false;
+      let countATiempo = 0;
+      let hasReagendado = false;
+      let countReagendado = 0;
+      let hasReagendado2da = false;
+      let countReagendado2da = 0;
+      let hasEntregado = false;
+      let countEntregado = 0;
+      let hasCancelado = false;
+
+      // Evaluar el semáforo por CADA ÍTEM individual.
+      // Si un ítem está CANCELADO, suma únicamente al contador aparte de cancelados y sale de contadores/semáforos.
+      itemsList.forEach((it) => {
+        if (it.status === 'cancelado') {
+          itemsCancelados++;
+          hasCancelado = true;
+          return;
+        }
+
+        totalItems++;
+        const itemSem = getItemSemaforo(it);
+
+        if (itemSem.isReagendado) {
+          hasReagendado = true;
+          countReagendado++;
+        }
+
+        if (itemSem.isReagendado2da) {
+          hasReagendado2da = true;
+          countReagendado2da++;
+        }
+
+        if (itemSem.isRojo) {
+          hasRojoHoy = true;
+          countRojoHoy++;
+        } else if (itemSem.nivel === 'amarillo') {
+          hasAlerta5 = true;
+          countAlerta5++;
+        } else if (itemSem.nivel === 'verde') {
+          hasATiempo = true;
+          countATiempo++;
+        } else if (itemSem.nivel === 'entregado') {
+          hasEntregado = true;
+          countEntregado++;
+        }
+
+        if (it.status === 'entregado') {
+          itemsEntregados++;
+          const diff = it.diasDiferencia !== undefined ? it.diasDiferencia : calculateDaysDifference(getEffectiveTargetDate(it), it.fechaEntrega);
+          if (diff !== null && diff !== undefined) {
+            totalDiasDemoraEntregados += diff;
+            contadorEntregadosConCalculo++;
+          }
+        } else {
+          itemsPendientes++;
+        }
+      });
+
+      if (hasRojoHoy) {
+        ordenesVencenHoy++;
+        repuestosOrdenesVencenHoy += countRojoHoy;
+      }
+      if (hasReagendado) {
+        ordenesReagendadas++;
+        repuestosOrdenesReagendadas += countReagendado;
+      }
+      if (hasReagendado2da) {
+        ordenesReagendadas2da++;
+        repuestosOrdenesReagendadas2da += countReagendado2da;
+      }
+      if (hasAlerta5) {
+        ordenesAlertas5Dias++;
+        repuestosOrdenesAlertas5Dias += countAlerta5;
+      }
+      if (hasATiempo) {
+        ordenesATiempo++;
+        repuestosOrdenesATiempo += countATiempo;
+      }
+      if (hasEntregado) {
+        ordenesEntregadas++;
+        repuestosOrdenesEntregadas += countEntregado;
+      }
+      if (hasCancelado) {
+        ordenesConCancelados++;
+      }
+    });
+
+    const promedioGlobalDemora = contadorEntregadosConCalculo > 0 
+      ? Number((totalDiasDemoraEntregados / contadorEntregadosConCalculo).toFixed(1))
+      : 0;
+
+    return {
+      totalOrdenes,
+      totalItems,
+      itemsPendientes,
+      itemsEntregados,
+      itemsCancelados,
+      ordenesConCancelados,
+      ordenesVencenHoy,
+      repuestosOrdenesVencenHoy,
+      ordenesAlertas5Dias,
+      repuestosOrdenesAlertas5Dias,
+      ordenesATiempo,
+      repuestosOrdenesATiempo,
+      ordenesReagendadas,
+      repuestosOrdenesReagendadas,
+      ordenesReagendadas2da,
+      repuestosOrdenesReagendadas2da,
+      ordenesEntregadas,
+      repuestosOrdenesEntregadas,
+      promedioGlobalDemora,
+      entregadosCalculados: contadorEntregadosConCalculo,
+    };
+  }, [baseFilteredImportaciones]);
+
+  // 3) Lista final de Órdenes filtrada por ítems que coinciden con la pestaña de Semáforo activa
+  const filteredImportaciones = useMemo(() => {
+    return baseFilteredImportaciones.filter((imp) => {
+      if (semaforoFilter === 'todos') return true;
+
+      const itemsList = imp.items && imp.items.length > 0 ? imp.items : (
+        imp.codigo ? [{
+          id: imp.id,
+          codigo: imp.codigo || imp.item || 'N/A',
+          descripcion: imp.descripcion || '',
+          fechaOfrecida: imp.fechaEntregaOfrecida || '',
+          fechaEntrega: imp.fechaEntregaReal,
+          diasDiferencia: calculateDaysDifference(imp.fechaEntregaOfrecida || '', imp.fechaEntregaReal) || undefined,
+          status: imp.status,
+        }] : []
+      );
+
+      return itemsList.some((it) => itemMatchesSemaforoFilter(it, semaforoFilter));
+    }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }, [baseFilteredImportaciones, semaforoFilter]);
+
+  return (
+    <div className="space-y-6">
+      {/* FILTROS Y CONTROLES (UBICADOS SOBRE LOS CUADROS DE CONTADORES Y APLICADOS A TODO) */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3.5">
+        
+        {/* Buscador, Filtros Secundarios y Botón REGISTRAR IMPORTACION al margen derecho */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(180px,1.3fr)_minmax(135px,1fr)_minmax(145px,1fr)_minmax(165px,1fr)_auto] items-center gap-2.5">
+          
+          {/* Búsqueda por Placa, Orden, Código, Repuesto */}
+          <div className="relative min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar ORDEN por PLACA, código, repuesto..."
+              className="w-full pl-9 pr-8 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50/50"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Filtro por Asesor */}
+          <select
+            value={localSellerFilter}
+            onChange={(e) => {
+              const next = e.target.value as SellerId | 'all';
+              setLocalSellerFilter(next);
+              if (onSelectSeller) onSelectSeller(next);
+            }}
+            className="w-full min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white cursor-pointer"
+          >
+            <option value="all">👤 Todos los Asesores ({sellers.length})</option>
+            {sellers
+              .filter((s) => localCompanyFilter === 'all' || s.dealerCompany === localCompanyFilter)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.dealerCompany})
+                </option>
+              ))}
+          </select>
+
+          {/* Filtro por Empresa */}
+          <select
+            value={localCompanyFilter}
+            onChange={(e) => {
+              const next = e.target.value as CompanyFilter;
+              setLocalCompanyFilter(next);
+              setLocalSellerFilter('all');
+              if (onSelectCompany) onSelectCompany(next);
+            }}
+            className="w-full min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white cursor-pointer"
+          >
+            <option value="all">🏢 Todas las Empresas (Surmotor & Lanzoty)</option>
+            <option value="Surmotor">🚗 Surmotor</option>
+            <option value="Lanzoty">🚀 Lanzoty</option>
+          </select>
+
+          {/* Filtro por Aseguradora (Tomada de la base compartida de clientes con fotos) */}
+          <select
+            value={clientFilter}
+            onChange={(e) => setClientFilter(e.target.value)}
+            className="w-full min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white cursor-pointer font-medium"
+          >
+            <option value="all">🛡️ Todas las Aseguradoras ({clients.length} Clientes CRM)</option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.company || c.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Botón Sombreado REGISTRAR IMPORTACION al final en el margen derecho */}
+          <button
+            type="button"
+            onClick={() => {
+              setFormError('');
+              setIsCreateModalOpen(true);
+            }}
+            className="w-full sm:w-auto sm:col-span-2 lg:col-span-1 justify-self-end px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-700 via-blue-600 to-cyan-600 hover:from-indigo-600 hover:via-blue-500 hover:to-cyan-500 text-white text-xs font-extrabold tracking-wide flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-700/35 ring-2 ring-indigo-300/70 transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-98"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>REGISTRAR IMPORTACION</span>
+          </button>
+
+        </div>
+
+        {selectedDate && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-900 text-xs font-semibold">
+            <Calendar className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
+            <span>
+              Filtrado por movimientos del día {selectedDate}: creación, fecha ofrecida, reagendamiento, entrega o cancelación
+            </span>
+          </div>
+        )}
+
+        {!selectedDate && isHistoricalMonthFilter && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+            <Calendar className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+            <span>Filtrado por periodo histórico: {formatMonthSpanish(selectedMonth)}</span>
+          </div>
+        )}
+
+        {/* Pestañas de Semáforo: Todas / Vencen HOY 🔴 / Alerta 5 Días 🟡 / A Tiempo 🟢 / Reagendadas 🟣 / Reagendadas 2da vez / Entregadas ✓ */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-slate-100 pt-3">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl max-w-full overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('todos')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                semaforoFilter === 'todos' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Todas ({stats.totalOrdenes})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('rojo_hoy')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                stats.ordenesVencenHoy > 0 ? 'animate-pulse ' : ''
+              }${
+                semaforoFilter === 'rojo_hoy' 
+                  ? 'bg-rose-600 text-white shadow-xs font-black' 
+                  : stats.ordenesVencenHoy > 0 
+                    ? 'bg-rose-50 text-rose-700 font-bold hover:bg-rose-100' 
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full inline-block ${semaforoFilter === 'rojo_hoy' ? 'bg-white' : 'bg-rose-500'}`}></span>
+              <span>🔴 Vencen HOY ({stats.ordenesVencenHoy})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('amarillo')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                stats.ordenesAlertas5Dias > 0 ? 'animate-pulse ' : ''
+              }${
+                semaforoFilter === 'amarillo'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs font-black'
+                  : stats.ordenesAlertas5Dias > 0
+                    ? 'bg-amber-50 text-amber-800 font-bold hover:bg-amber-100'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full inline-block ${semaforoFilter === 'amarillo' ? 'bg-slate-950' : 'bg-amber-500'}`}></span>
+              <span>🟡 Alerta 5 Días ({stats.ordenesAlertas5Dias})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('verde')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                semaforoFilter === 'verde' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+              <span>🟢 A Tiempo ({stats.ordenesATiempo})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('reagendado')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                semaforoFilter === 'reagendado' ? 'bg-purple-600 text-white shadow-xs font-black' : 'text-purple-800 hover:bg-purple-100'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>
+              <span>🟣 Reagendadas ({stats.ordenesReagendadas})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('reagendado_2da')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                semaforoFilter === 'reagendado_2da' ? 'bg-fuchsia-700 text-white shadow-xs font-black' : 'text-fuchsia-800 hover:bg-fuchsia-100'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full inline-block ${semaforoFilter === 'reagendado_2da' ? 'bg-white' : 'bg-fuchsia-600'}`}></span>
+              <span>Reagendadas 2da vez ({stats.ordenesReagendadas2da})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('entregados')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                semaforoFilter === 'entregados' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <CheckCircle2 className="w-3 h-3" />
+              <span>✓ Entregadas ({stats.ordenesEntregadas})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemaforoFilter('cancelados')}
+              className={`px-2 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                semaforoFilter === 'cancelados'
+                  ? 'bg-slate-800 text-white shadow-xs font-black'
+                  : stats.itemsCancelados > 0
+                    ? 'bg-slate-200/70 text-slate-800 hover:bg-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Ban className="w-3 h-3" />
+              <span>Cancelados ({stats.itemsCancelados})</span>
+            </button>
+          </div>
+
+          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 shrink-0">
+            <Lock className="w-3 h-3 text-amber-600" />
+            <span>Eliminación y cancelación protegidas por supervisor/admin</span>
+          </div>
+        </div>
+
+      </div>
+
+      {/* KPI METRICS BAR: 8 CUADROS DE SEMÁFOROS/CONTADORES ACTIVOS + CONTADOR APARTE DE ÍTEMS CANCELADOS */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-1.5 xl:gap-2">
+        
+        {/* 1. Total ÓRDENES */}
+        <div 
+          onClick={() => setSemaforoFilter('todos')}
+          className={`p-2 xl:p-2.5 rounded-xl border bg-white shadow-xs cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'todos' ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-slate-600 text-[10px] xl:text-[11px] font-bold gap-1">
+            <span className="truncate">Total ÓRDENES</span>
+            <Car className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-slate-900 leading-none">{stats.totalOrdenes}</span>
+            <span className="text-[9px] xl:text-[10px] text-slate-500 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-slate-600 mt-1 block font-semibold truncate">
+            {stats.totalItems} {stats.totalItems === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 2. Semáforo Rojo: Órdenes que se cumplen HOY / Atrasadas */}
+        <div 
+          onClick={() => setSemaforoFilter('rojo_hoy')}
+          className={`p-2 xl:p-2.5 rounded-xl border cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            stats.ordenesVencenHoy > 0 ? 'animate-pulse ' : ''
+          }${
+            semaforoFilter === 'rojo_hoy' 
+              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-100/80' 
+              : stats.ordenesVencenHoy > 0 
+                ? 'border-rose-300 bg-rose-50/80' 
+                : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center justify-between text-rose-800 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-rose-600 inline-block shrink-0"></span>
+              <span className="truncate">Vencen HOY</span>
+            </div>
+            <BellRing className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-rose-900 leading-none">{stats.ordenesVencenHoy}</span>
+            <span className="text-[9px] xl:text-[10px] text-rose-700 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-rose-700 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesVencenHoy} {stats.repuestosOrdenesVencenHoy === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 3. Semáforo Amarillo: Órdenes a 5 días del ofrecimiento */}
+        <div 
+          onClick={() => setSemaforoFilter('amarillo')}
+          className={`p-2 xl:p-2.5 rounded-xl border cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            stats.ordenesAlertas5Dias > 0 ? 'animate-pulse ' : ''
+          }${
+            semaforoFilter === 'amarillo' 
+              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-100/80' 
+              : stats.ordenesAlertas5Dias > 0 
+                ? 'border-amber-300 bg-amber-50/80' 
+                : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center justify-between text-amber-800 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0"></span>
+              <span className="truncate">Alerta 5 Días</span>
+            </div>
+            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-amber-900 leading-none">{stats.ordenesAlertas5Dias}</span>
+            <span className="text-[9px] xl:text-[10px] text-amber-800 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-amber-800 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesAlertas5Dias} {stats.repuestosOrdenesAlertas5Dias === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 4. Semáforo Verde: Órdenes A Tiempo (> 5 días) */}
+        <div 
+          onClick={() => setSemaforoFilter('verde')}
+          className={`p-2 xl:p-2.5 rounded-xl border bg-white shadow-xs cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'verde' ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/60' : 'border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-emerald-800 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0"></span>
+              <span className="truncate">A Tiempo</span>
+            </div>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-emerald-900 leading-none">{stats.ordenesATiempo}</span>
+            <span className="text-[9px] xl:text-[10px] text-emerald-700 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-emerald-700 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesATiempo} {stats.repuestosOrdenesATiempo === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 5. Semáforo Morado: Órdenes Reagendadas */}
+        <div 
+          onClick={() => setSemaforoFilter('reagendado')}
+          className={`p-2 xl:p-2.5 rounded-xl border cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'reagendado'
+              ? 'border-purple-600 ring-2 ring-purple-500/25 bg-purple-100/80'
+              : stats.ordenesReagendadas > 0
+                ? 'border-purple-300 bg-purple-50/70'
+                : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center justify-between text-purple-900 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-purple-600 inline-block shrink-0"></span>
+              <span className="truncate">Reagendadas</span>
+            </div>
+            <RefreshCw className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-purple-950 leading-none">{stats.ordenesReagendadas}</span>
+            <span className="text-[9px] xl:text-[10px] text-purple-700 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-purple-800 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesReagendadas} {stats.repuestosOrdenesReagendadas === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 6. Reagendadas por 2da vez */}
+        <div 
+          onClick={() => setSemaforoFilter('reagendado_2da')}
+          className={`p-2 xl:p-2.5 rounded-xl border cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'reagendado_2da'
+              ? 'border-fuchsia-600 ring-2 ring-fuchsia-500/25 bg-fuchsia-100/80'
+              : stats.ordenesReagendadas2da > 0
+                ? 'border-fuchsia-300 bg-fuchsia-50/70'
+                : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center justify-between text-fuchsia-950 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-fuchsia-600 inline-block shrink-0"></span>
+              <span className="truncate" title="Reagendadas por 2da vez">Reag. 2da vez</span>
+            </div>
+            <RefreshCw className="w-3.5 h-3.5 text-fuchsia-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-fuchsia-950 leading-none">{stats.ordenesReagendadas2da}</span>
+            <span className="text-[9px] xl:text-[10px] text-fuchsia-700 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-fuchsia-800 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesReagendadas2da} {stats.repuestosOrdenesReagendadas2da === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 7. Órdenes Entregadas */}
+        <div 
+          onClick={() => setSemaforoFilter('entregados')}
+          className={`p-2 xl:p-2.5 rounded-xl border bg-white shadow-xs cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'entregados' ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/50' : 'border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-indigo-800 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <CheckCircle className="w-3 h-3 text-indigo-600 shrink-0" />
+              <span className="truncate">Entregadas</span>
+            </div>
+            <FileCheck2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-indigo-900 leading-none">{stats.ordenesEntregadas}</span>
+            <span className="text-[9px] xl:text-[10px] text-indigo-700 uppercase font-bold">Órd.</span>
+          </div>
+          <span className="text-[10px] text-indigo-700 mt-1 block font-semibold truncate">
+            {stats.repuestosOrdenesEntregadas} {stats.repuestosOrdenesEntregadas === 1 ? 'repuesto' : 'repuestos'}
+          </span>
+        </div>
+
+        {/* 8. Promedio Global de Demora (Puntualidad) */}
+        <div className="p-2 xl:p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between text-indigo-900 text-[10px] xl:text-[11px] font-bold gap-1">
+            <span className="truncate">Demora Prom.</span>
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className={`text-base xl:text-lg font-black font-mono leading-none ${
+              stats.promedioGlobalDemora <= 0 ? 'text-emerald-700' : stats.promedioGlobalDemora <= 3 ? 'text-amber-800' : 'text-rose-700'
+            }`}>
+              {stats.promedioGlobalDemora > 0 ? `+${stats.promedioGlobalDemora}` : stats.promedioGlobalDemora}
+            </span>
+            <span className="text-[9px] xl:text-[10px] font-bold text-slate-600">días</span>
+          </div>
+          <span className="text-[10px] text-indigo-700 mt-1 block font-semibold truncate">
+            {stats.totalOrdenes} órd. · {stats.totalItems} rep.
+          </span>
+        </div>
+
+        {/* 9. Contador Aparte: Ítems Cancelados (Fuera de semáforos y contadores activos) */}
+        <div
+          onClick={() => setSemaforoFilter('cancelados')}
+          title="Contador aparte de ítems cancelados por supervisor (excluidos de semáforos y contadores activos)"
+          className={`p-2 xl:p-2.5 rounded-xl border cursor-pointer transition-all hover:shadow-md flex flex-col justify-between min-w-0 ${
+            semaforoFilter === 'cancelados'
+              ? 'border-slate-700 ring-2 ring-slate-600/25 bg-slate-200/80'
+              : stats.itemsCancelados > 0
+                ? 'border-slate-300 bg-slate-100/80'
+                : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center justify-between text-slate-800 text-[10px] xl:text-[11px] font-bold gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <Ban className="w-3 h-3 text-slate-600 shrink-0" />
+              <span className="truncate">Cancelados</span>
+            </div>
+            <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+          </div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-base xl:text-lg font-black font-mono text-slate-900 leading-none">{stats.itemsCancelados}</span>
+            <span className="text-[9px] xl:text-[10px] text-slate-600 uppercase font-bold">Ítems</span>
+          </div>
+          <span className="text-[10px] text-slate-600 mt-1 block font-semibold truncate">
+            {stats.ordenesConCancelados} {stats.ordenesConCancelados === 1 ? 'orden' : 'órdenes'} (aparte)
+          </span>
+        </div>
+
+      </div>
+
+      {/* LISTADO DE ÓRDENES DE IMPORTACIÓN POR PLACA */}
+      <div className="space-y-4">
+        {filteredImportaciones.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center flex flex-col items-center justify-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+              <Car className="w-7 h-7" />
+            </div>
+            <p className="text-base font-bold text-slate-800">No hay ÓRDENES de importación en esta vista</p>
+            <p className="text-xs text-slate-500 max-w-md">
+              {searchQuery || clientFilter !== 'all' || localSellerFilter !== 'all' || localCompanyFilter !== 'all' || semaforoFilter !== 'todos'
+                ? 'No se encontraron resultados para los filtros seleccionados. Intenta restablecer los filtros de búsqueda o semáforo.'
+                : 'Aún no se han registrado órdenes de importación. Haz clic en "REGISTRAR IMPORTACION" para ingresar la primera orden.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSemaforoFilter('todos');
+                setClientFilter('all');
+                setLocalSellerFilter('all');
+                setLocalCompanyFilter('all');
+                setSearchQuery('');
+              }}
+              className="px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors cursor-pointer"
+            >
+              Restablecer filtros
+            </button>
+          </div>
+        ) : (
+          filteredImportaciones.map((importacion) => {
+            // Resolver lista de ítems (con compatibilidad retroactiva)
+            const itemsList: ImportacionRepuestoItem[] = (importacion.items && importacion.items.length > 0)
+              ? importacion.items
+              : (importacion.codigo ? [{
+                  id: `legacy-${importacion.id}`,
+                  codigo: importacion.codigo || importacion.item || 'N/A',
+                  descripcion: importacion.descripcion || '',
+                  fechaOfrecida: importacion.fechaEntregaOfrecida || getTodayEcuador(),
+                  fechaEntrega: importacion.fechaEntregaReal,
+                  diasDiferencia: calculateDaysDifference(importacion.fechaEntregaOfrecida || '', importacion.fechaEntregaReal) || undefined,
+                  status: importacion.status,
+                  createdAt: importacion.createdAt,
+                }] : []);
+
+            // Ítems que pertenecen específicamente al estado del semáforo seleccionado
+            const visibleItems: ImportacionRepuestoItem[] = semaforoFilter === 'todos'
+              ? itemsList
+              : itemsList.filter((it) => itemMatchesSemaforoFilter(it, semaforoFilter));
+
+            // Estado Semáforo de la Orden en la vista actual
+            const casoSem = getCasoSemaforo(visibleItems, semaforoFilter);
+            const isExpanded = Boolean(expandedOrders[importacion.id]);
+
+            // Contadores y cálculo de demora de esta orden (excluyendo ítems cancelados de contadores y semáforos)
+            const activeItemsList = itemsList.filter((it) => it.status !== 'cancelado');
+            const canceladosPlaca = itemsList.length - activeItemsList.length;
+            let sumaDiasPlaca = 0;
+            let entregadosPlaca = 0;
+            activeItemsList.forEach((it) => {
+              if (it.status === 'entregado') {
+                const diff = it.diasDiferencia !== undefined ? it.diasDiferencia : calculateDaysDifference(getEffectiveTargetDate(it), it.fechaEntrega);
+                if (diff !== null && diff !== undefined) {
+                  sumaDiasPlaca += diff;
+                  entregadosPlaca++;
+                }
+              }
+            });
+            const pendingActivePlaca = activeItemsList.length - entregadosPlaca;
+            const promedioCaso = entregadosPlaca > 0 ? Number((sumaDiasPlaca / entregadosPlaca).toFixed(1)) : null;
+
+            // Foto del cliente tomada de la base compartida de clientes CRM
+            const matchedClient = clients.find((c) => c.id === importacion.clientId || c.company === importacion.aseguradora || c.name === importacion.aseguradora);
+            const clientPhoto = importacion.clientPhoto || (matchedClient ? (matchedClient.photo || resolveClientPhoto(matchedClient)) : resolveClientPhoto({ name: importacion.aseguradora }));
+
+            return (
+              <div 
+                key={importacion.id}
+                className={`bg-white rounded-2xl border shadow-xs overflow-hidden transition-all hover:shadow-md ${
+                  casoSem.nivel === 'rojo_hoy' || casoSem.nivel === 'rojo_vencido'
+                    ? 'border-rose-400 ring-2 ring-rose-400/20' 
+                    : casoSem.nivel === 'reagendado'
+                      ? 'border-purple-300 ring-1 ring-purple-300/30'
+                      : casoSem.nivel === 'amarillo' 
+                        ? 'border-amber-300' 
+                        : 'border-slate-200'
+                }`}
+              >
+                {/* CABECERA DE LA ORDEN: PLACA + SEMÁFORO + FOTO DEL CLIENTE + ASESOR + DESPLEGAR REPUESTOS */}
+                <div className={`p-4 sm:p-5 bg-gradient-to-r from-slate-50 to-indigo-50/30 ${isExpanded ? 'border-b border-slate-200' : ''} flex flex-col lg:flex-row lg:items-center justify-between gap-3`}>
+                  
+                  {/* Datos de la Orden & Cliente */}
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    
+                    {/* Badge destacado de PLACA de la ORDEN (7 caracteres) */}
+                    <div className="flex items-center gap-2 bg-slate-900 text-white px-3.5 py-1.5 rounded-xl border border-slate-800 shadow-xs">
+                      <Car className="w-4 h-4 text-cyan-400" />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] uppercase font-bold tracking-widest text-slate-400 leading-none">ORDEN PLACA</span>
+                        <span className="font-mono font-black text-sm text-cyan-300 tracking-wider">
+                          {importacion.placa || 'SIN-PLACA'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* BADGE DE SEMÁFORO DE LA ORDEN */}
+                    <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs shadow-2xs ${casoSem.badgeClass}`}>
+                      <span className={`w-2.5 h-2.5 rounded-full ${casoSem.lightClass} inline-block shrink-0 shadow-xs`}></span>
+                      <span className="font-extrabold tracking-tight">{casoSem.badgeTitle}</span>
+                    </div>
+
+                    {/* FOTO / LOGO DE LA ASEGURADORA (Base CRM compartida) */}
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                      <img 
+                        src={clientPhoto} 
+                        alt={importacion.aseguradora} 
+                        className="w-7 h-7 rounded-lg object-contain bg-slate-50 p-0.5 border border-slate-100 shrink-0"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = 'none';
+                        }}
+                      />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] uppercase font-bold text-slate-400 leading-none">Aseguradora / Cliente</span>
+                        <span className="font-bold text-xs text-slate-900 leading-tight">
+                          {importacion.aseguradora}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Asesor Comercial y Empresa (editable con clave de supervisor) */}
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-white/70 px-2.5 py-1.5 rounded-xl border border-slate-200/80">
+                      <User className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="font-medium">{importacion.sellerName}</span>
+                      <span className={`text-3xs font-extrabold px-1.5 py-0.2 rounded-md ${
+                        importacion.dealerCompany === 'Surmotor' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {importacion.dealerCompany}
+                      </span>
+                      {onUpdateOrderSellerCompany && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOrderToEditSeller(importacion);
+                            setEditSellerId(importacion.sellerId);
+                            setEditDealerCompany(importacion.dealerCompany);
+                            setEditOrderSupervisorCode('');
+                            setEditOrderError('');
+                          }}
+                          className="ml-0.5 p-1 rounded-lg text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer"
+                          title="Modificar vendedor y empresa (requiere clave de supervisor)"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span className="sr-only">Modificar vendedor y empresa</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Fecha en que el asesor subió el registro (Inmutable / No editable) */}
+                    <div
+                      className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-100/90 px-2.5 py-1.5 rounded-xl border border-slate-200/90"
+                      title="Fecha automática de subida del registro (dato fijo, no editable)"
+                    >
+                      <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                      <span className="font-bold text-slate-500">Subido:</span>
+                      <span className="font-mono font-bold text-slate-800">
+                        {formatUploadDateEcuador(importacion.createdAt)}
+                      </span>
+                    </div>
+
+                  </div>
+
+                  {/* Acciones, Progreso de Entrega y Desplegar Repuestos */}
+                  <div className="flex items-center gap-2 justify-between lg:justify-end flex-wrap">
+                    
+                    {/* Contador de Ítems Activos Entregados o Filtrados en esta orden (excluye cancelados de los activos) */}
+                    <div className="flex items-center gap-1.5 text-xs font-semibold bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                      <Package className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span className="text-3xs uppercase font-bold text-slate-400">Repuestos:</span>
+                      {semaforoFilter !== 'todos' && visibleItems.length !== itemsList.length ? (
+                        <>
+                          <span className="font-mono font-black text-slate-900">
+                            {visibleItems.length}/{semaforoFilter === 'cancelados' ? itemsList.length : activeItemsList.length}
+                          </span>
+                          <span className={`text-3xs font-extrabold px-1.5 py-0.5 rounded-md border ${
+                            semaforoFilter === 'cancelados'
+                              ? 'bg-slate-100 text-slate-700 border-slate-300'
+                              : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                          }`}>
+                            {visibleItems.length} {semaforoFilter === 'cancelados' ? 'cancel.' : 'en estado'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-mono font-black text-slate-900">
+                            {entregadosPlaca}/{activeItemsList.length}
+                          </span>
+                          <span className={`text-3xs font-extrabold px-1.5 py-0.5 rounded-md ${
+                            activeItemsList.length === 0
+                              ? 'bg-slate-100 text-slate-700 border border-slate-300'
+                              : entregadosPlaca === activeItemsList.length
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : entregadosPlaca > 0
+                                  ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                  : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {activeItemsList.length === 0
+                              ? 'Sin activos'
+                              : entregadosPlaca === activeItemsList.length
+                                ? '✓ Completo'
+                                : `${pendingActivePlaca} pend.`}
+                          </span>
+                          {canceladosPlaca > 0 && (
+                            <span
+                              className="text-3xs font-extrabold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-300"
+                              title="Ítems cancelados (contabilizados aparte, fuera de semáforos)"
+                            >
+                              {canceladosPlaca} cancel.
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Promedio de días de demora de esta orden */}
+                    <div className="flex items-center gap-1.5 text-xs font-semibold bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                      <span className="text-3xs uppercase font-bold text-slate-400">Demora Orden:</span>
+                      {promedioCaso !== null ? (
+                        <span className={`font-mono font-black ${
+                          promedioCaso <= 0 ? 'text-emerald-700' : promedioCaso <= 3 ? 'text-amber-800' : 'text-rose-700'
+                        }`}>
+                          {promedioCaso > 0 ? `+${promedioCaso} d` : `${promedioCaso} d`}
+                        </span>
+                      ) : activeItemsList.length === 0 ? (
+                        <span className="text-3xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                          Sin activos
+                        </span>
+                      ) : (
+                        <span className="text-3xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                          En tránsito
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Botón Desplegar / Ocultar Repuestos de la Orden */}
+                    <button
+                      type="button"
+                      onClick={() => toggleOrderExpanded(importacion.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                        isExpanded
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                      }`}
+                    >
+                      <span>{isExpanded ? `Ocultar Repuestos (${visibleItems.length})` : `Ver Repuestos (${visibleItems.length})`}</span>
+                      {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+
+                    {/* Botón Eliminar Orden con Código de Administrador */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setItemToDelete(importacion);
+                        setAdminCodeInput('');
+                        setAdminCodeError('');
+                      }}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 transition-all cursor-pointer flex items-center justify-center shrink-0 active:scale-95"
+                      title="Eliminar esta orden (requiere código de administrador)"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span className="sr-only">Eliminar Orden</span>
+                    </button>
+
+                  </div>
+
+                </div>
+
+                {/* FILAS DE ÍTEMS DESPLEGABLES POR ORDEN (SOLO VISIBLES AL DESPLEGAR) */}
+                {isExpanded && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-4 w-36">1. Código</th>
+                        <th className="py-2.5 px-4 min-w-[180px]">2. Descripción</th>
+                        <th className="py-2.5 px-4 w-40">Fecha Registro</th>
+                        <th className="py-2.5 px-4 w-36">3. Fecha Ofrecida</th>
+                        <th className="py-2.5 px-4 w-44">4. Fecha de Entrega</th>
+                        <th className="py-2.5 px-4 w-40 text-center">Semáforo</th>
+                        <th className="py-2.5 px-4 w-36 text-center">Contador de Días</th>
+                        <th className="py-2.5 px-4 w-44 text-right">Entrega por Ítem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-xs">
+                      {visibleItems.map((item, idx) => {
+                        const isCancelled = item.status === 'cancelado';
+                        const isDelivered = item.status === 'entregado';
+                        const semInfo = getItemSemaforo(item);
+                        const isRedAlert = !isDelivered && !isCancelled && semInfo.isRojo;
+                        const hasRecordedAction = !isCancelled && Boolean(item.accionEjecutada && item.nuevaFechaEntrega);
+                        const canRegisterAccion = isRedAlert && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
+                        const effectiveDate = getEffectiveTargetDate(item);
+                        const daysDiff = isDelivered 
+                          ? (item.diasDiferencia !== undefined ? item.diasDiferencia : calculateDaysDifference(effectiveDate, item.fechaEntrega))
+                          : null;
+                        const hasSubRow = isCancelled || hasRecordedAction || isRedAlert;
+
+                        return (
+                          <React.Fragment key={item.id || idx}>
+                            <tr className={`hover:bg-slate-50/60 transition-colors ${
+                              idx > 0 ? 'border-t border-slate-200' : ''
+                            } ${
+                              isCancelled
+                                ? 'bg-slate-50/90 text-slate-500 border-l-4 border-l-slate-400'
+                                : isRedAlert
+                                  ? 'bg-rose-50/30 border-l-4 border-l-rose-500'
+                                  : hasRecordedAction
+                                    ? 'border-l-4 border-l-indigo-500'
+                                    : ''
+                            }`}>
+                              
+                              {/* CÓDIGO */}
+                              <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap align-middle">
+                                <div className="flex items-center gap-1.5">
+                                  {isCancelled ? (
+                                    <Ban className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                  ) : (
+                                    <Package className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                  )}
+                                  <span className={isCancelled ? 'line-through text-slate-500' : ''}>{item.codigo}</span>
+                                </div>
+                              </td>
+
+                              {/* DESCRIPCIÓN */}
+                              <td className="py-3.5 px-4 text-slate-700 leading-relaxed align-middle">
+                                <span className={isCancelled ? 'line-through text-slate-500' : ''}>{item.descripcion}</span>
+                              </td>
+
+                              {/* FECHA EN QUE EL ASESOR SUBIÓ EL REGISTRO (NO EDITABLE) */}
+                              <td className="py-3.5 px-4 whitespace-nowrap align-middle">
+                                <div
+                                  className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 select-all"
+                                  title="Fecha automática de subida por el asesor (no editable)"
+                                >
+                                  <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span>{formatUploadDateEcuador(item.createdAt || importacion.createdAt)}</span>
+                                </div>
+                              </td>
+
+                              {/* FECHA OFRECIDA / 1RA Y 2DA FECHA REAGENDADA */}
+                              <td className="py-3.5 px-4 whitespace-nowrap text-slate-700 align-middle">
+                                {item.nuevaFechaEntrega ? (
+                                  <div className="flex flex-col gap-0.5">
+                                    {(item.segundaFechaReagendada || (item.reagendamientoCount ?? 0) >= 2) ? (
+                                      <>
+                                        <div className="inline-flex items-center gap-1 font-mono font-bold text-fuchsia-900 bg-fuchsia-50 px-2 py-0.5 rounded-md border border-fuchsia-200 w-fit">
+                                          <Calendar className="w-3 h-3 text-fuchsia-600 shrink-0" />
+                                          <span>2da: {item.segundaFechaReagendada || item.nuevaFechaEntrega}</span>
+                                        </div>
+                                        <span className="text-[10px] font-mono font-semibold text-purple-700 pl-0.5">
+                                          1ra: {item.primeraFechaReagendada}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-400 line-through pl-0.5">
+                                          Orig: {item.fechaOfrecida}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="inline-flex items-center gap-1 font-mono font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 w-fit">
+                                          <Calendar className="w-3 h-3 text-indigo-600 shrink-0" />
+                                          <span>1ra: {item.primeraFechaReagendada || item.nuevaFechaEntrega}</span>
+                                        </div>
+                                        <span className="text-[10px] font-mono text-slate-400 line-through pl-0.5">
+                                          Orig: {item.fechaOfrecida}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1 font-mono font-semibold">
+                                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className={isCancelled ? 'line-through text-slate-400' : ''}>{item.fechaOfrecida}</span>
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* FECHA DE ENTREGA / CANCELACIÓN */}
+                              <td className="py-3.5 px-4 whitespace-nowrap align-middle">
+                                {isCancelled ? (
+                                  <div className="flex items-center gap-1 font-mono font-bold text-slate-700 bg-slate-100 px-2 py-1 rounded-lg border border-slate-300 w-fit">
+                                    <Ban className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                                    <span>Cancelado: {item.fechaCancelacion || 'Registrado'}</span>
+                                  </div>
+                                ) : isDelivered && item.fechaEntrega ? (
+                                  <div className="flex items-center gap-1 font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 w-fit">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span>{item.fechaEntrega}</span>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                                    <Clock className="w-3 h-3 text-amber-600" />
+                                    <span>Pendiente</span>
+                                  </span>
+                                )}
+                              </td>
+
+                              {/* SEMÁFORO DE ALERTA DEL REPUESTO */}
+                              <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
+                                {isCancelled ? (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border bg-slate-100 text-slate-700 border-slate-300 font-bold">
+                                    <span className="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+                                    <span>Fuera de semáforo</span>
+                                  </span>
+                                ) : (
+                                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border ${semInfo.badgeClass}`}>
+                                    <span className={`w-2 h-2 rounded-full ${semInfo.dotColor} shrink-0`}></span>
+                                    <span>{semInfo.label}</span>
+                                  </span>
+                                )}
+                              </td>
+
+                              {/* CONTADOR DE DÍAS = Diferencia entre fecha base activa y fecha de entrega */}
+                              <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
+                                {isCancelled ? (
+                                  <span className="inline-flex items-center gap-1 text-2xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                    Excluido
+                                  </span>
+                                ) : isDelivered && daysDiff !== null ? (
+                                  <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-bold text-xs border ${
+                                    daysDiff <= 0 
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
+                                      : daysDiff <= 3 
+                                        ? 'bg-amber-50 text-amber-900 border-amber-200' 
+                                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                                  }`}>
+                                    {daysDiff > 0 ? `+${daysDiff} d demora` : daysDiff === 0 ? '0 d (a tiempo)' : `${Math.abs(daysDiff)} d anticipado`}
+                                  </span>
+                                ) : (
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span className="inline-flex items-center gap-1 text-2xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                                      Pendiente
+                                    </span>
+                                    {item.nuevaFechaEntrega && (
+                                      <span className="text-[10px] font-semibold text-indigo-600">
+                                        Base: Nueva Fecha
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* ENTREGA / CANCELACIÓN / ELIMINACIÓN POR ÍTEM */}
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap align-middle">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {isCancelled ? (
+                                    <span className="text-3xs text-slate-700 font-bold inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300">
+                                      <Ban className="w-3.5 h-3.5 text-slate-600" />
+                                      <span>ITEM CANCELADO</span>
+                                    </span>
+                                  ) : !isDelivered ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDeliveryTarget({
+                                            importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                                            item,
+                                            placa: importacion.placa,
+                                            aseguradora: importacion.aseguradora,
+                                          });
+                                          setDeliveryDate(getTodayEcuador());
+                                          setDeliveryNotes('');
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer active:scale-95"
+                                        title={`Registrar entrega individual para el ítem ${item.codigo}`}
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>Entregar este Ítem</span>
+                                      </button>
+                                      {onCancelItem && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setCancelTarget({
+                                              importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                                              item,
+                                              placa: importacion.placa,
+                                              aseguradora: importacion.aseguradora,
+                                            });
+                                            setCancelMotivo('');
+                                            setCancelSupervisorCode('');
+                                            setCancelError('');
+                                          }}
+                                          className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer active:scale-95"
+                                          title="Cancelar este ítem (requiere contraseña de supervisor)"
+                                        >
+                                          <Ban className="w-3 h-3" />
+                                          <span>Cancelar Ítem</span>
+                                        </button>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-3xs text-emerald-800 font-bold inline-flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>Ítem Entregado</span>
+                                    </span>
+                                  )}
+                                  {onDeleteItem && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const sourceId = (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id;
+                                        const sameDocCount = itemsList.filter(
+                                          (x) => ((x as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id) === sourceId
+                                        ).length;
+                                        setItemToDeleteSingle({
+                                          importacionId: sourceId,
+                                          item,
+                                          placa: importacion.placa,
+                                          aseguradora: importacion.aseguradora,
+                                          isLastItem: sameDocCount <= 1,
+                                        });
+                                        setDeleteItemSupervisorCode('');
+                                        setDeleteItemError('');
+                                      }}
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer shrink-0"
+                                      title={`Eliminar ítem ${item.codigo} (requiere contraseña de supervisor)`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span className="sr-only">Eliminar Ítem</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+                            </tr>
+
+                            {/* FILA ALINEADA DE CANCELACIÓN / ACCIÓN EJECUTADA / SEMÁFORO ROJO */}
+                            {hasSubRow && (
+                              <tr className={`${
+                                isCancelled
+                                  ? 'bg-slate-100/80 border-l-4 border-l-slate-400'
+                                  : isRedAlert
+                                    ? 'bg-rose-50/70 border-l-4 border-l-rose-500'
+                                    : hasRecordedAction
+                                      ? 'bg-gradient-to-r from-purple-50/70 via-slate-50/80 to-emerald-50/40 border-l-4 border-l-purple-500'
+                                      : 'bg-rose-50/60 border-l-4 border-l-rose-500'
+                              }`}>
+                                <td colSpan={8} className="px-4 py-2.5 border-t border-slate-200/70">
+                                  {isCancelled ? (
+                                    <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-7 h-7 rounded-lg bg-slate-200 border border-slate-300 flex items-center justify-center shrink-0">
+                                          <Ban className="w-4 h-4 text-slate-700" />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-800">
+                                              ITEM CANCELADO (AUTORIZADO POR SUPERVISOR)
+                                            </span>
+                                            <span className="text-[10px] font-mono font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-300">
+                                              Fecha Cancelación: {item.fechaCancelacion || 'Registrada'}
+                                            </span>
+                                          </div>
+                                          <p className="text-xs font-medium text-slate-700 mt-0.5">
+                                            <strong>Motivo:</strong> {item.motivoCancelacion || 'Cancelación autorizada por supervisor'}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <span className="text-[10px] font-bold text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-300 shrink-0">
+                                        Excluido de contadores y semáforos
+                                      </span>
+                                    </div>
+                                  ) : hasRecordedAction ? (
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center md:divide-x md:divide-slate-200/90">
+                                      
+                                      {/* Bloque 1: ACCIÓN EJECUTADA + FOTO DEL CORREO AL SEGURO */}
+                                      <div className="md:col-span-5 flex items-start gap-2.5 pr-2">
+                                        <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                                          isRedAlert ? 'bg-rose-100 border-rose-300' : semInfo.isReagendado2da ? 'bg-fuchsia-100 border-fuchsia-300' : 'bg-purple-100 border-purple-200'
+                                        }`}>
+                                          <ClipboardCheck className={`w-4 h-4 ${isRedAlert ? 'text-rose-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-purple-700'}`} />
+                                        </div>
+                                        <div className="min-w-0 flex-1 space-y-1">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className={`text-[10px] font-black uppercase tracking-wider ${
+                                              isRedAlert ? 'text-rose-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
+                                            }`}>
+                                              {isRedAlert
+                                                ? (semInfo.isReagendado2da ? 'ACCIÓN EJECUTADA (REAG. 2DA VEZ EN SEMÁFORO ROJO)' : 'ACCIÓN EJECUTADA (REAGENDADA EN SEMÁFORO ROJO)')
+                                                : (semInfo.isReagendado2da ? 'ACCIÓN EJECUTADA (2DO REAGENDAMIENTO)' : 'ACCIÓN EJECUTADA')}
+                                            </span>
+                                            {(item.accionEjecutadaPor || item.accionEjecutadaAt) && (
+                                              <span className="text-[10px] text-slate-500 font-medium">
+                                                {item.accionEjecutadaPor ? `${item.accionEjecutadaPor}` : ''}
+                                                {item.accionEjecutadaPor && item.accionEjecutadaAt ? ' • ' : ''}
+                                                {item.accionEjecutadaAt
+                                                  ? new Intl.DateTimeFormat('es-EC', {
+                                                      timeZone: 'America/Guayaquil',
+                                                      dateStyle: 'short',
+                                                      timeStyle: 'short',
+                                                    }).format(new Date(item.accionEjecutadaAt))
+                                                  : ''}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="text-xs font-medium text-slate-800 leading-snug">
+                                            {item.accionEjecutada}
+                                          </p>
+                                          {semInfo.isReagendado2da && item.primeraAccionEjecutada && item.primeraAccionEjecutada !== item.accionEjecutada && (
+                                            <p className="text-[11px] text-slate-600 bg-white/80 px-2 py-1 rounded-md border border-slate-200 leading-snug">
+                                              <strong className="text-purple-800">1ra Acción ({item.primeraFechaReagendada}):</strong> {item.primeraAccionEjecutada}
+                                            </p>
+                                          )}
+                                          {(item.primeraAccionFotoCorreo || item.segundaAccionFotoCorreo || item.accionFotoCorreo) && (
+                                            <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
+                                              {semInfo.isReagendado2da ? (
+                                                <>
+                                                  {item.primeraAccionFotoCorreo && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setPhotoPreview({
+                                                        src: item.primeraAccionFotoCorreo!,
+                                                        title: `1er Reagendamiento (${item.primeraFechaReagendada || 'Histórico'}) — Correo al seguro — ${importacion.placa} (${item.codigo})`,
+                                                        subtitle: item.primeraAccionFotoCorreoNombre || 'Evidencia fotográfica del 1er correo'
+                                                      })}
+                                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white hover:bg-purple-50 border border-purple-200 text-[10px] font-bold text-purple-800 transition-colors cursor-pointer shadow-2xs"
+                                                    >
+                                                      <ImageIcon className="w-3 h-3 text-purple-600 shrink-0" />
+                                                      <span>Ver foto 1er reag.</span>
+                                                    </button>
+                                                  )}
+                                                  {(item.segundaAccionFotoCorreo || item.accionFotoCorreo) && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setPhotoPreview({
+                                                        src: (item.segundaAccionFotoCorreo || item.accionFotoCorreo)!,
+                                                        title: `2do Reagendamiento (${item.segundaFechaReagendada || item.nuevaFechaEntrega}) — Correo al seguro — ${importacion.placa} (${item.codigo})`,
+                                                        subtitle: item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre || 'Evidencia fotográfica del 2do correo'
+                                                      })}
+                                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white hover:bg-fuchsia-50 border border-fuchsia-200 text-[10px] font-bold text-fuchsia-800 transition-colors cursor-pointer shadow-2xs"
+                                                    >
+                                                      <ImageIcon className="w-3 h-3 text-fuchsia-600 shrink-0" />
+                                                      <span>Ver foto 2do reag.</span>
+                                                    </button>
+                                                  )}
+                                                </>
+                                              ) : (
+                                                item.accionFotoCorreo && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => setPhotoPreview({
+                                                      src: item.accionFotoCorreo!,
+                                                      title: `Correo enviado al seguro — Orden ${importacion.placa} (${item.codigo})`,
+                                                      subtitle: item.accionFotoCorreoNombre || 'Evidencia fotográfica del correo'
+                                                    })}
+                                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-700 transition-colors cursor-pointer shadow-2xs"
+                                                  >
+                                                    <ImageIcon className="w-3 h-3 text-indigo-600 shrink-0" />
+                                                    <span>Ver foto correo al seguro</span>
+                                                  </button>
+                                                )
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {/* Bloque 2: REGISTRO DE 1RA Y 2DA FECHA REAGENDADA */}
+                                      <div className="md:col-span-4 md:pl-4 flex items-center gap-2.5">
+                                        <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                                          isRedAlert ? 'bg-rose-100 border-rose-300' : semInfo.isReagendado2da ? 'bg-fuchsia-100 border-fuchsia-300' : 'bg-emerald-100 border-emerald-200'
+                                        }`}>
+                                          <Calendar className={`w-4 h-4 ${isRedAlert ? 'text-rose-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-emerald-700'}`} />
+                                        </div>
+                                        {semInfo.isReagendado2da ? (
+                                          <div className="grid grid-cols-2 gap-2 flex-1 min-w-0">
+                                            <div className="bg-white/90 px-2 py-1 rounded-lg border border-purple-200">
+                                              <span className="text-[9px] font-black uppercase tracking-wider text-purple-800 block leading-tight">
+                                                1ra Fecha Reag.
+                                              </span>
+                                              <span className="text-xs font-mono font-bold text-slate-800">
+                                                {item.primeraFechaReagendada || item.nuevaFechaEntrega}
+                                              </span>
+                                            </div>
+                                            <div className={`px-2 py-1 rounded-lg border ${
+                                              isRedAlert ? 'bg-rose-100/90 border-rose-300' : 'bg-fuchsia-50 border-fuchsia-300'
+                                            }`}>
+                                              <span className={`text-[9px] font-black uppercase tracking-wider block leading-tight ${
+                                                isRedAlert ? 'text-rose-900' : 'text-fuchsia-900'
+                                              }`}>
+                                                2da Fecha Reag.
+                                              </span>
+                                              <span className="text-xs font-mono font-black text-slate-900">
+                                                {item.segundaFechaReagendada || item.nuevaFechaEntrega}
+                                              </span>
+                                              <span className={`text-[9px] font-bold block leading-tight ${
+                                                isRedAlert ? 'text-rose-700' : 'text-fuchsia-700'
+                                              }`}>
+                                                {isRedAlert ? '🔴 Vencida' : 'Base activa'}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <div className="flex flex-col">
+                                            <span className={`text-[10px] font-black uppercase tracking-wider leading-tight ${
+                                              isRedAlert ? 'text-rose-900' : 'text-emerald-800'
+                                            }`}>
+                                              1ra Fecha Reagendada
+                                            </span>
+                                            <span className="text-xs font-mono font-black text-slate-900">
+                                              {item.primeraFechaReagendada || item.nuevaFechaEntrega}
+                                            </span>
+                                            <span className={`text-[10px] font-semibold leading-tight ${
+                                              isRedAlert ? 'text-rose-700 font-bold' : 'text-purple-700'
+                                            }`}>
+                                              {isRedAlert ? '🔴 Reagendada vencida • Semáforo Rojo' : 'Reagendada • Base activa'}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {/* Bloque 3: NO REAGENDABLE + EDICIÓN / 2DO REAGENDAMIENTO SOLO CON ADMIN */}
+                                      <div className="md:col-span-3 md:pl-4 flex md:justify-end items-center gap-1.5 flex-wrap">
+                                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 shadow-2xs">
+                                          <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                                          <span>Solo Admin</span>
+                                        </span>
+                                        {onSaveItemAccionEjecutada && (
+                                          <button
+                                            type="button"
+                                              onClick={() => {
+                                                const todayEc = getTodayEcuador();
+                                                const defaultNextDate = item.nuevaFechaEntrega && item.nuevaFechaEntrega > todayEc
+                                                  ? item.nuevaFechaEntrega
+                                                  : getTomorrowEcuador();
+                                                setAccionTarget({
+                                                  importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                                                item,
+                                                placa: importacion.placa,
+                                                aseguradora: importacion.aseguradora,
+                                                sellerName: importacion.sellerName,
+                                                semLabel: semInfo.label,
+                                                isEditMode: true,
+                                              });
+                                              setAccionText(item.accionEjecutada || '');
+                                              setAccionNuevaFecha(defaultNextDate);
+                                              // Al pasar de 1er a 2do reagendamiento, solicitar la nueva foto del correo (la 1ra queda conservada)
+                                              const isEditingExisting2da = Boolean(item.segundaFechaReagendada || (item.reagendamientoCount ?? 0) >= 2);
+                                              setAccionFotoCorreo(isEditingExisting2da ? (item.segundaAccionFotoCorreo || item.accionFotoCorreo || '') : '');
+                                              setAccionFotoCorreoNombre(isEditingExisting2da ? (item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre || '') : '');
+                                              setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
+                                              setAccionAdminCode('');
+                                              setAccionError('');
+                                            }}
+                                            className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                              isRedAlert
+                                                ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-xs'
+                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                            }`}
+                                            title="Registrar 2da fecha reagendada o editar con contraseña de administrador"
+                                          >
+                                            <KeyRound className={`w-3 h-3 shrink-0 ${isRedAlert ? 'text-white' : 'text-amber-700'}`} />
+                                            <span>
+                                              {isRedAlert
+                                                ? (semInfo.isReagendado2da ? 'Gestionar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')
+                                                : (semInfo.isReagendado2da ? 'Editar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')}
+                                            </span>
+                                          </button>
+                                        )}
+                                      </div>
+
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                                      <div className="flex items-center gap-2 text-rose-900 text-xs font-semibold">
+                                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                        <span>
+                                          {semInfo.nivel === 'rojo_vencido' ? (
+                                            <>
+                                              <strong>Semáforo Rojo vencido (no gestionado el mismo día):</strong> Requiere <strong>clave de administrador</strong> junto con la <strong>ACCIÓN EJECUTADA</strong>, <strong>NUEVA FECHA</strong> y <strong>FOTO DEL CORREO</strong>.
+                                            </>
+                                          ) : (
+                                            <>
+                                              <strong>Semáforo Rojo activo:</strong> Registra obligatoriamente la <strong>ACCIÓN EJECUTADA</strong>, la <strong>NUEVA FECHA</strong> y la <strong>FOTO DEL CORREO</strong> al seguro.
+                                            </>
+                                          )}
+                                        </span>
+                                      </div>
+                                      {canRegisterAccion && (
+                                        <button
+                                          type="button"
+                                            onClick={() => {
+                                              const alreadyHasPartial = Boolean(item.accionEjecutada || item.nuevaFechaEntrega || item.accionFotoCorreo);
+                                              setAccionTarget({
+                                                importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                                              item,
+                                              placa: importacion.placa,
+                                              aseguradora: importacion.aseguradora,
+                                              sellerName: importacion.sellerName,
+                                              semLabel: semInfo.label,
+                                              isEditMode: alreadyHasPartial,
+                                            });
+                                            setAccionText(item.accionEjecutada || '');
+                                            setAccionNuevaFecha(item.nuevaFechaEntrega || getTomorrowEcuador());
+                                            setAccionFotoCorreo(item.accionFotoCorreo || '');
+                                            setAccionFotoCorreoNombre(item.accionFotoCorreoNombre || '');
+                                            setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
+                                            setAccionAdminCode('');
+                                            setAccionError('');
+                                          }}
+                                          className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-95"
+                                        >
+                                          {semInfo.nivel === 'rojo_vencido' ? (
+                                            <KeyRound className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ClipboardCheck className="w-3.5 h-3.5" />
+                                          )}
+                                          <span>
+                                            {semInfo.nivel === 'rojo_vencido'
+                                              ? 'Registrar Acción (Admin)'
+                                              : 'Registrar Acción y Nueva Fecha'}
+                                          </span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                )}
+
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* MODAL 1: REGISTRAR NUEVA ORDEN DE IMPORTACIÓN (POR PLACA) - SIN FECHA DE ENTREGA */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+            
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300">
+                  <Car className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Registrar ORDEN de Importación
+                  </h3>
+                  <p className="text-2xs text-cyan-200/80">
+                    Formulario oficial: Asesor, Aseguradora (CRM) y PLACA con repuestos
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Aviso de Inmutabilidad y Entrega por Ítems */}
+            <div className="bg-amber-50 p-3.5 border-b border-amber-200 flex items-start gap-2.5 text-amber-900 text-xs">
+              <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-2xs text-amber-800 leading-relaxed">
+                <strong>Regla de negocio:</strong> Una vez guardados, los ítems y datos de la ORDEN <strong>NO SON EDITABLES</strong>. La fecha de entrega se registrará individualmente <strong>por cada ítem</strong> cuando llegue el repuesto físico.
+              </p>
+            </div>
+
+            {/* Formulario */}
+            <form onSubmit={handleCreateSubmit} className="p-5 space-y-4">
+              
+              {formError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              {/* Fecha automática de subida del registro (solo lectura, no editable) */}
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-100 rounded-xl border border-slate-200 text-xs">
+                <div className="flex items-center gap-2 text-slate-700 font-bold">
+                  <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Fecha de Registro (Automática · No editable):</span>
+                </div>
+                <span className="font-mono font-black text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                  {getTodayEcuador()}
+                </span>
+              </div>
+
+              {/* GRID: 1.- ASESOR & 2.- ASEGURADORA CON FOTO DEL CRM */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                
+                {/* 1. Asesor */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    1. Asesor Comercial *
+                  </label>
+                  <select
+                    value={formSellerId}
+                    onChange={(e) => setFormSellerId(e.target.value as SellerId)}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+                    required
+                  >
+                    {sellers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {s.dealerCompany}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 2. Aseguradora / Cliente tomado de la base de datos de Clientes (CRM) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                    <span>2. Aseguradora / Cliente (CRM) *</span>
+                    <span className="text-3xs text-indigo-600 font-semibold">13 Clientes oficiales</span>
+                  </label>
+                  <select
+                    value={formClientId}
+                    onChange={(e) => setFormClientId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white font-medium"
+                    required
+                  >
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.company || c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* VISTA PREVIA DE LA FOTO DEL CLIENTE SELECCIONADO (Sirve de guía visual) */}
+                  {selectedFormClient && (
+                    <div className="mt-2 p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2.5">
+                      <img 
+                        src={selectedFormClient.photo || resolveClientPhoto(selectedFormClient)} 
+                        alt={selectedFormClient.company || selectedFormClient.name} 
+                        className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block leading-tight">Guía Visual Cliente:</span>
+                        <span className="text-xs font-bold text-slate-800 truncate block">
+                          {selectedFormClient.company || selectedFormClient.name}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+              </div>
+
+              {/* 3. CAMPO PLACA CON VALIDACIÓN EN TIEMPO REAL (MÁXIMO 7 CARACTERES) */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Car className="w-4 h-4 text-indigo-600" />
+                    <span>3. PLACA de la ORDEN *</span>
+                  </label>
+                  <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md border ${
+                    formPlaca.length === 7 
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300' 
+                      : 'bg-amber-50 text-amber-800 border-amber-300'
+                  }`}>
+                    {formPlaca.length} / 7 caracteres
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={formPlaca}
+                    onChange={(e) => handlePlacaChange(e.target.value)}
+                    placeholder="Ej: PBA1234 o PCX9876"
+                    maxLength={7}
+                    className="w-full px-3.5 py-2.5 text-sm font-mono font-black tracking-widest uppercase border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-600 bg-white"
+                    required
+                  />
+                </div>
+
+                {/* Mensaje de validación en tiempo real */}
+                <div className="text-2xs flex items-center gap-1.5">
+                  {formPlaca.length === 0 ? (
+                    <span className="text-slate-400">
+                      Digita los 7 caracteres alfanuméricos de la placa de la orden (sin espacios ni símbolos).
+                    </span>
+                  ) : formPlaca.length < 7 ? (
+                    <span className="text-amber-700 font-semibold flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3 text-amber-600" />
+                      <span>Faltan {7 - formPlaca.length} caracter(es) para completar los 7 dígitos requeridos.</span>
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 font-bold flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Placa válida (7 caracteres). Filas de repuestos habilitadas a continuación.</span>
+                    </span>
+                  )}
+                </div>
+
+                {existingActiveForPlaca && (
+                  <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-2xs text-indigo-900 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>
+                      Ya existe una orden activa para la placa <strong>{formPlaca}</strong> ({existingActiveForPlaca.items?.length || 0} repuesto(s)). Al guardar, estos nuevos ítems se agregarán a esa misma orden sin duplicarla.
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* FILA DE ÍTEMS DESPLEGABLE POR ORDEN (SIN FECHA DE ENTREGA INICIAL) */}
+              {isPlacaValid ? (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                    <div className="flex items-center gap-1.5">
+                      <Package className="w-4 h-4 text-indigo-600" />
+                      <h4 className="text-xs font-bold text-slate-900">
+                        Repuestos e Ítems para ORDEN Placa {formPlaca} ({repuestoRows.length})
+                      </h4>
+                    </div>
+
+                    {/* BOTÓN + AGREGAR ÍTEM */}
+                    <button
+                      type="button"
+                      onClick={handleAddRepuestoRow}
+                      className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1 border border-indigo-200 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>+ AGREGAR Ítem</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    {repuestoRows.map((row, index) => (
+                      <div 
+                        key={row.tempId} 
+                        className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3 relative group"
+                      >
+                        <div className="flex items-center justify-between text-2xs font-bold text-slate-500">
+                          <span className="font-bold text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                            Ítem #{index + 1}
+                          </span>
+                          {repuestoRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRepuestoRow(row.tempId)}
+                              className="text-rose-600 hover:text-rose-800 flex items-center gap-0.5 cursor-pointer text-2xs"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Quitar fila</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {/* CÓDIGO */}
+                          <div>
+                            <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              CÓDIGO *
+                            </label>
+                            <input
+                              type="text"
+                              value={row.codigo}
+                              onChange={(e) => handleUpdateRepuestoRow(row.tempId, 'codigo', e.target.value)}
+                              placeholder="Ej: KIT-EMB-01"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono font-bold border border-slate-300 rounded-lg focus:outline-hidden focus:border-indigo-500 bg-white"
+                              required
+                            />
+                          </div>
+
+                          {/* DESCRIPCIÓN */}
+                          <div>
+                            <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              DESCRIPCIÓN *
+                            </label>
+                            <input
+                              type="text"
+                              value={row.descripcion}
+                              onChange={(e) => handleUpdateRepuestoRow(row.tempId, 'descripcion', e.target.value)}
+                              placeholder="Ej: Kit de embrague reforzado"
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:border-indigo-500 bg-white"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                          {/* FECHA OFRECIDA */}
+                          <div>
+                            <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              FECHA OFRECIDA *
+                            </label>
+                            <input
+                              type="date"
+                              value={row.fechaOfrecida}
+                              onChange={(e) => handleUpdateRepuestoRow(row.tempId, 'fechaOfrecida', e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-hidden focus:border-indigo-500 bg-white"
+                              required
+                            />
+                          </div>
+
+                          {/* NOTA INFORMATIVA: LA ENTREGA SE REGISTRA POR ÍTEM POSTERIORMENTE */}
+                          <div className="p-2 bg-amber-50/80 rounded-lg border border-amber-200/70 text-2xs text-amber-800 flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            <span>
+                              Estado: <strong>Pendiente</strong>. La entrega se registrará por ítem al recibirlo.
+                            </span>
+                          </div>
+                        </div>
+
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-center text-xs text-slate-500">
+                  Completa los 7 caracteres de la <strong>PLACA</strong> para desplegar la fila de repuestos de la ORDEN.
+                </div>
+              )}
+
+              {/* Botones de Acción */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !isPlacaValid}
+                  className="px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 rounded-xl shadow-md shadow-indigo-600/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Guardando ORDEN...' : 'Guardar ORDEN (Inmutable)'}</span>
+                </button>
+              </div>
+
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: REGISTRAR FECHA DE ENTREGA REAL POR ÍTEM INDIVIDUAL */}
+      {deliveryTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+            
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Registrar Entrega de Ítem / Repuesto
+                  </h3>
+                  <p className="text-2xs text-emerald-200/80">
+                    Registro individual de entrega para este repuesto específico
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeliveryTarget(null);
+                  setDeliveryError('');
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Resumen del repuesto específico y ORDEN */}
+            <div className="p-4 bg-slate-50 border-b border-slate-200 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono font-black text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+                  ORDEN Placa: {deliveryTarget.placa}
+                </span>
+                <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                  {deliveryTarget.aseguradora}
+                </span>
+              </div>
+              
+              <div className="p-2.5 bg-white rounded-xl border border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Ítem seleccionado a entregar:</span>
+                <p className="font-mono font-bold text-slate-900 text-xs">
+                  Código: {deliveryTarget.item.codigo}
+                </p>
+                <p className="text-slate-700 text-2xs leading-relaxed">{deliveryTarget.item.descripcion}</p>
+                <div className="text-2xs text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
+                  {deliveryTarget.item.nuevaFechaEntrega ? (
+                    <>
+                      <span>
+                        Nueva Fecha Base: <strong className="font-mono text-indigo-800">{deliveryTarget.item.nuevaFechaEntrega}</strong>
+                      </span>
+                      <span className="text-slate-400 line-through font-mono">
+                        Orig: {deliveryTarget.item.fechaOfrecida}
+                      </span>
+                    </>
+                  ) : (
+                    <span>Fecha Ofrecida: <strong className="font-mono text-slate-900">{deliveryTarget.item.fechaOfrecida}</strong></span>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-3xs text-slate-500 italic">
+                * Este registro aplicará exclusivamente a este repuesto. Los demás ítems de la placa continuarán pendientes hasta su entrega individual.
+              </p>
+            </div>
+
+            {/* Formulario */}
+            <form onSubmit={handleSaveDeliverySubmit} className="p-5 space-y-4">
+              {deliveryError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{deliveryError}</span>
+                </div>
+              )}
+
+              {/* Fecha de Entrega: NO puede ser inferior a la fecha del día en curso */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  📅 Fecha de Entrega Real de este Ítem *
+                </label>
+                <input
+                  type="date"
+                  value={deliveryDate}
+                  min={getTodayEcuador()}
+                  onChange={(e) => setDeliveryDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white"
+                  required
+                />
+                <p className="text-3xs text-emerald-700 font-medium mt-1">
+                  Regla de validación: La fecha de entrega no puede ser anterior al día de hoy ({getTodayEcuador()}).
+                </p>
+              </div>
+
+              {/* Vista previa del Contador de Días para este repuesto */}
+              {deliveryDate && getEffectiveTargetDate(deliveryTarget.item) && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
+                  <span className="text-slate-600">
+                    {deliveryTarget.item.nuevaFechaEntrega
+                      ? 'Días calculados sobre Nueva Fecha:'
+                      : 'Días de demora para este ítem:'}
+                  </span>
+                  {(() => {
+                    const diff = calculateDaysDifference(getEffectiveTargetDate(deliveryTarget.item), deliveryDate);
+                    if (diff === null) return <span>-</span>;
+                    return (
+                      <span className={`font-mono font-black ${diff <= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        {diff > 0 ? `+${diff} días de demora` : `${diff} días (a tiempo)`}
+                      </span>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Observaciones (opcional) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Notas de Entrega / Guía de Remisión (Opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={deliveryNotes}
+                  onChange={(e) => setDeliveryNotes(e.target.value)}
+                  placeholder="Ej: Entregado conforme en taller, guía #98765..."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white"
+                />
+              </div>
+
+              {/* Botones de acción */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeliveryTarget(null);
+                    setDeliveryError('');
+                  }}
+                  disabled={isSavingDelivery}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingDelivery}
+                  className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-600/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{isSavingDelivery ? 'Guardando...' : 'Confirmar Entrega de este Ítem'}</span>
+                </button>
+              </div>
+
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2B: CANCELAR ÍTEM INDIVIDUAL (PROTEGIDO CON CONTRASEÑA DE SUPERVISOR) */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-rose-950 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-300">
+                  <Ban className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Cancelar Ítem (Solo Supervisor)
+                  </h3>
+                  <p className="text-2xs text-slate-300">
+                    El ítem saldrá de los semáforos; la orden de compra permanecerá intacta
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelTarget(null);
+                  setCancelError('');
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Resumen del ítem a cancelar */}
+            <div className="p-4 bg-slate-50 border-b border-slate-200 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-black text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+                  ORDEN Placa: {cancelTarget.placa}
+                </span>
+                <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                  {cancelTarget.aseguradora}
+                </span>
+              </div>
+
+              <div className="p-2.5 bg-white rounded-xl border border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Ítem seleccionado para cancelar:</span>
+                <p className="font-mono font-bold text-slate-900 text-xs">
+                  Código: {cancelTarget.item.codigo}
+                </p>
+                <p className="text-slate-700 text-2xs leading-relaxed">{cancelTarget.item.descripcion}</p>
+                <div className="text-2xs text-slate-600 pt-1 flex items-center justify-between border-t border-slate-100">
+                  <span>Fecha Ofrecida: <strong className="font-mono">{cancelTarget.item.fechaOfrecida}</strong></span>
+                  <span>Cancelación: <strong className="font-mono text-slate-900">{getTodayEcuador()}</strong></span>
+                </div>
+              </div>
+
+              <p className="text-3xs text-slate-500">
+                * Solo se cancelará este repuesto. Quedará registrada la fecha de cancelación ({getTodayEcuador()}) en el contador aparte de cancelados.
+              </p>
+            </div>
+
+            {/* Formulario */}
+            <form onSubmit={handleCancelItemSubmit} className="p-5 space-y-4">
+              {cancelError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{cancelError}</span>
+                </div>
+              )}
+
+              {/* Fecha automática de cancelación (solo lectura) */}
+              <div className="flex items-center justify-between px-3 py-2 bg-slate-100 rounded-xl border border-slate-200 text-xs">
+                <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Fecha de Cancelación (Automática):</span>
+                </span>
+                <span className="font-mono font-black text-slate-900">{getTodayEcuador()}</span>
+              </div>
+
+              {/* Motivo obligatorio */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Motivo de Cancelación *
+                </label>
+                <textarea
+                  rows={2}
+                  value={cancelMotivo}
+                  onChange={(e) => setCancelMotivo(e.target.value)}
+                  placeholder="Ej: Repuesto anulado por aseguradora, cambio de siniestro, pieza no requerida..."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              {/* Contraseña de Supervisor (strictly hidden, no reveal toggle) */}
+              <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 space-y-1.5">
+                <label className="block text-xs font-black uppercase tracking-wide text-amber-950 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Contraseña de Supervisor *</span>
+                </label>
+                <input
+                  type="password"
+                  value={cancelSupervisorCode}
+                  onChange={(e) => setCancelSupervisorCode(e.target.value)}
+                  placeholder="Ingresa contraseña de supervisor"
+                  autoComplete="off"
+                  className="w-full px-3 py-2 text-xs font-mono font-bold border border-amber-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600 bg-white"
+                  required
+                />
+              </div>
+
+              {/* Botones */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelTarget(null);
+                    setCancelError('');
+                  }}
+                  disabled={isSavingCancel}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Volver
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingCancel}
+                  className="px-5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-rose-700 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>{isSavingCancel ? 'Cancelando...' : 'Confirmar ITEM CANCELADO'}</span>
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2C: ELIMINAR ÍTEM INDIVIDUAL (PROTEGIDO CON CONTRASEÑA DE SUPERVISOR) */}
+      {itemToDeleteSingle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+
+            <div className="bg-gradient-to-r from-rose-950 via-red-950 to-slate-900 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-300">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Eliminar Ítem Individual (Solo Supervisor)
+                  </h3>
+                  <p className="text-2xs text-rose-200/80">
+                    Solo el supervisor autorizado puede eliminar este repuesto
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setItemToDeleteSingle(null);
+                  setDeleteItemError('');
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleDeleteSingleItemSubmit} className="p-5 space-y-4">
+              <div className="p-3.5 bg-rose-50/70 border border-rose-200 rounded-xl space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-black text-rose-950">
+                    ORDEN Placa: {itemToDeleteSingle.placa}
+                  </span>
+                  <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-2xs">
+                    {itemToDeleteSingle.aseguradora}
+                  </span>
+                </div>
+                <p className="font-mono font-bold text-slate-900">
+                  Código: {itemToDeleteSingle.item.codigo}
+                </p>
+                <p className="text-2xs text-slate-700 leading-relaxed">
+                  {itemToDeleteSingle.item.descripcion}
+                </p>
+                {itemToDeleteSingle.isLastItem && (
+                  <p className="text-[11px] font-bold text-rose-800 pt-1 border-t border-rose-200">
+                    Nota: Este es el único ítem restante en este registro, por lo que también se eliminará el registro vacío.
+                  </p>
+                )}
+              </div>
+
+              {deleteItemError && (
+                <div className="p-3 bg-rose-100 border border-rose-300 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{deleteItemError}</span>
+                </div>
+              )}
+
+              <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 space-y-1.5">
+                <label className="block text-xs font-black uppercase tracking-wide text-amber-950 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Contraseña de Supervisor *</span>
+                </label>
+                <input
+                  type="password"
+                  value={deleteItemSupervisorCode}
+                  onChange={(e) => setDeleteItemSupervisorCode(e.target.value)}
+                  placeholder="Ingresa contraseña de supervisor"
+                  autoComplete="off"
+                  className="w-full px-3 py-2 text-xs font-mono font-bold border border-amber-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600 bg-white"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItemToDeleteSingle(null);
+                    setDeleteItemError('');
+                  }}
+                  disabled={isDeletingSingleItem}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDeletingSingleItem}
+                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-md shadow-rose-600/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isDeletingSingleItem ? 'Eliminando...' : 'Autorizar y Eliminar Ítem'}</span>
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2D: MODIFICAR VENDEDOR Y EMPRESA DE LA ORDEN (PROTEGIDO CON CONTRASEÑA DE SUPERVISOR) */}
+      {orderToEditSeller && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+
+            <div className="bg-gradient-to-r from-indigo-950 via-blue-950 to-slate-900 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-cyan-300">
+                  <Pencil className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Modificar Vendedor y Empresa
+                  </h3>
+                  <p className="text-2xs text-indigo-200/85">
+                    Cambio autorizado únicamente con clave de supervisor
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderToEditSeller(null);
+                  setEditOrderError('');
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditOrderSellerSubmit} className="p-5 space-y-4">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs flex items-center justify-between gap-2">
+                <span className="font-mono font-black text-slate-900">
+                  ORDEN Placa: {orderToEditSeller.placa}
+                </span>
+                <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                  {orderToEditSeller.aseguradora}
+                </span>
+              </div>
+
+              {editOrderError && (
+                <div className="p-3 bg-rose-100 border border-rose-300 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{editOrderError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Vendedor / Asesor *
+                </label>
+                <select
+                  value={editSellerId}
+                  onChange={(e) => {
+                    const nextId = e.target.value as SellerId;
+                    setEditSellerId(nextId);
+                    const found = sellers.find((s) => s.id === nextId);
+                    if (found?.dealerCompany) {
+                      setEditDealerCompany(found.dealerCompany);
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white font-medium"
+                  required
+                >
+                  {sellers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.dealerCompany})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Empresa *
+                </label>
+                <select
+                  value={editDealerCompany}
+                  onChange={(e) => setEditDealerCompany(e.target.value as DealerCompany)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white font-bold"
+                  required
+                >
+                  <option value="Surmotor">Surmotor</option>
+                  <option value="Lanzoty">Lanzoty</option>
+                </select>
+              </div>
+
+              <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 space-y-1.5">
+                <label className="block text-xs font-black uppercase tracking-wide text-amber-950 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Contraseña de Supervisor *</span>
+                </label>
+                <input
+                  type="password"
+                  value={editOrderSupervisorCode}
+                  onChange={(e) => setEditOrderSupervisorCode(e.target.value)}
+                  placeholder="Ingresa contraseña de supervisor"
+                  autoComplete="off"
+                  className="w-full px-3 py-2 text-xs font-mono font-bold border border-amber-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600 bg-white"
+                  required
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrderToEditSeller(null);
+                    setEditOrderError('');
+                  }}
+                  disabled={isSavingOrderEdit}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingOrderEdit}
+                  className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md shadow-indigo-600/25 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{isSavingOrderEdit ? 'Guardando...' : 'Autorizar y Guardar'}</span>
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: ELIMINACIÓN PROTEGIDA DE ORDEN CON CÓDIGO DE ADMINISTRADOR */}
+      {itemToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+            
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-rose-950 via-red-950 to-slate-900 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-300">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Eliminación Protegida de ORDEN
+                  </h3>
+                  <p className="text-2xs text-rose-200/80">
+                    Solo el administrador autorizado puede eliminar esta ORDEN
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setItemToDelete(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmAdminDelete} className="p-5 space-y-4">
+              
+              {/* Resumen de la orden a eliminar */}
+              <div className="p-3.5 bg-rose-50/70 border border-rose-200 rounded-xl space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-black text-rose-950 text-sm">
+                    ORDEN Placa: {itemToDelete.placa || 'N/A'}
+                  </span>
+                  <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-2xs">
+                    {itemToDelete.aseguradora}
+                  </span>
+                </div>
+                <p className="text-2xs text-slate-600">
+                  Asesor: <strong>{itemToDelete.sellerName}</strong> ({itemToDelete.dealerCompany})
+                </p>
+                <p className="text-3xs text-slate-500">
+                  Contiene {(itemToDelete.items && itemToDelete.items.length) || 1} repuesto(s)
+                </p>
+              </div>
+
+              {adminCodeError && (
+                <div className="p-3 bg-rose-100 border border-rose-300 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{adminCodeError}</span>
+                </div>
+              )}
+
+              {/* Campo Código de Administrador (Tipo Password Oculto, sin mostrar clave) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
+                  <span>Código de Administrador *</span>
+                  <span className="text-3xs text-slate-400">Clave de seguridad</span>
+                </label>
+                <input
+                  type="password"
+                  value={adminCodeInput}
+                  onChange={(e) => setAdminCodeInput(e.target.value)}
+                  placeholder="Ingresa código de administrador"
+                  maxLength={10}
+                  autoComplete="off"
+                  className="w-full px-3.5 py-2 text-xs font-mono border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white"
+                  required
+                  autoFocus
+                />
+                <p className="text-3xs text-slate-500 mt-1">
+                  Ingresa la contraseña de administrador para autorizar el borrado permanente de esta ORDEN.
+                </p>
+              </div>
+
+              {/* Botones */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setItemToDelete(null)}
+                  disabled={isDeleting}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDeleting}
+                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-md shadow-rose-600/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isDeleting ? 'Verificando...' : 'Autorizar y Eliminar ORDEN'}</span>
+                </button>
+              </div>
+
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: REGISTRAR / EDITAR (ADMIN) ACCIÓN EJECUTADA, NUEVA FECHA Y FOTO CORREO */}
+      {accionTarget && (() => {
+        const hasExistingReschedule = Boolean(
+          accionTarget.isEditMode ||
+          accionTarget.item.accionEjecutada ||
+          accionTarget.item.nuevaFechaEntrega ||
+          accionTarget.item.accionFotoCorreo
+        );
+        const isOverdueNotManagedSameDay = getDiffDaysFromToday(getEffectiveTargetDate(accionTarget.item)) < 0;
+        const requiresAdmin = hasExistingReschedule || isOverdueNotManagedSameDay;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+            <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-rose-200 overflow-hidden my-8">
+              
+              {/* Modal Header */}
+              <div className={`p-5 text-white flex items-center justify-between ${
+                requiresAdmin
+                  ? 'bg-gradient-to-r from-amber-950 via-slate-900 to-indigo-950'
+                  : 'bg-gradient-to-r from-rose-950 via-red-900 to-slate-900'
+              }`}>
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${
+                    requiresAdmin
+                      ? 'bg-amber-500/25 border-amber-400/40 text-amber-200'
+                      : 'bg-rose-500/25 border-rose-400/40 text-rose-200'
+                  }`}>
+                    {requiresAdmin ? <KeyRound className="w-5 h-5" /> : <ClipboardCheck className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold tracking-tight text-white">
+                      {hasExistingReschedule
+                        ? 'Reagendar 2da Vez / Editar (Solo Administrador)'
+                        : isOverdueNotManagedSameDay
+                          ? 'Registrar Reagendamiento Fuera de Fecha (Solo Admin)'
+                          : 'Registrar ACCIÓN EJECUTADA y Nueva Fecha'}
+                    </h3>
+                    <p className="text-2xs text-rose-200/90">
+                      {hasExistingReschedule
+                        ? 'Se conservará la 1ra fecha reagendada y se registrará la 2da fecha reagendada'
+                        : isOverdueNotManagedSameDay
+                          ? 'No se gestionó el mismo día de su fecha ofrecida — requiere contraseña de administrador'
+                          : 'Exclusivo para ítem en Semáforo Rojo — los 3 pasos son obligatorios'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAccionTarget(null)}
+                  className="text-slate-400 hover:text-white p-1 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Aviso de Regla de Bloqueo / Admin */}
+              <div className="bg-amber-50 p-3.5 border-b border-amber-200 flex items-start gap-2.5 text-amber-900 text-xs">
+                <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-2xs text-amber-900 leading-relaxed">
+                  {hasExistingReschedule ? (
+                    <>
+                      <strong>2do Reagendamiento (Solo Admin):</strong> Las órdenes reagendadas requieren <strong>contraseña de administrador</strong>. La <strong>1ra Fecha Reagendada</strong> quedará guardada como histórico y la fecha ingresada aquí se registrará como <strong>2da Fecha Reagendada</strong>.
+                    </>
+                  ) : isOverdueNotManagedSameDay ? (
+                    <>
+                      <strong>Gestión fuera de fecha (Solo Admin):</strong> Esta importación venció sin gestionarse el mismo día de su fecha ofrecida. Para registrar el reagendamiento se requiere <strong>contraseña de administrador</strong> además de los 3 pasos obligatorios.
+                    </>
+                  ) : (
+                    <>
+                      <strong>3 pasos obligatorios:</strong> Debes ingresar la <strong>ACCIÓN EJECUTADA</strong>, la <strong>NUEVA FECHA DE ENTREGA</strong> y subir la <strong>FOTOGRAFÍA DEL CORREO ENVIADO AL SEGURO</strong>. Una vez guardada, quedará bloqueada como orden reagendada.
+                    </>
+                  )}
+                </p>
+              </div>
+
+              {/* Resumen del Ítem */}
+              <div className="p-4 bg-rose-50/50 border-b border-rose-200 text-xs space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-mono font-black text-slate-900 bg-white px-2.5 py-0.5 rounded border border-slate-200">
+                    ORDEN Placa: {accionTarget.placa}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[11px]">
+                    <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                    <span>{accionTarget.semLabel}</span>
+                  </span>
+                </div>
+
+                <div className="p-2.5 bg-white rounded-xl border border-rose-200/80 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] uppercase font-bold text-slate-400">
+                    <span>Ítem seleccionado:</span>
+                    <span className="text-indigo-700">{accionTarget.aseguradora}</span>
+                  </div>
+                  <p className="font-mono font-bold text-slate-900 text-xs">
+                    Código: {accionTarget.item.codigo}
+                  </p>
+                  <p className="text-slate-700 text-2xs leading-relaxed">{accionTarget.item.descripcion}</p>
+                  <div className="text-2xs text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
+                    <span>Fecha Ofrecida Original: <strong className="font-mono text-rose-800">{accionTarget.item.fechaOfrecida}</strong></span>
+                    {(accionTarget.item.primeraFechaReagendada || accionTarget.item.nuevaFechaEntrega) && (
+                      <span>
+                        1ra Reagendada: <strong className="font-mono text-purple-800">{accionTarget.item.primeraFechaReagendada || accionTarget.item.nuevaFechaEntrega}</strong>
+                      </span>
+                    )}
+                    {accionTarget.item.segundaFechaReagendada && (
+                      <span>
+                        2da Reagendada: <strong className="font-mono text-fuchsia-800">{accionTarget.item.segundaFechaReagendada}</strong>
+                      </span>
+                    )}
+                    <span>Hoy: <strong className="font-mono text-slate-900">{getTodayEcuador()}</strong></span>
+                  </div>
+                  {(accionTarget.item.primeraAccionFotoCorreo || accionTarget.item.accionFotoCorreo) && hasExistingReschedule && (
+                    <div className="pt-1 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] font-semibold text-purple-800">
+                        La fotografía del 1er reagendamiento se conserva automáticamente:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoPreview({
+                          src: (accionTarget.item.primeraAccionFotoCorreo || accionTarget.item.accionFotoCorreo)!,
+                          title: `1er Reagendamiento (${accionTarget.item.primeraFechaReagendada || accionTarget.item.nuevaFechaEntrega}) — ${accionTarget.placa} (${accionTarget.item.codigo})`,
+                          subtitle: accionTarget.item.primeraAccionFotoCorreoNombre || accionTarget.item.accionFotoCorreoNombre || 'Correo del 1er reagendamiento'
+                        })}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 border border-purple-200 text-[10px] font-bold text-purple-800 cursor-pointer"
+                      >
+                        <ImageIcon className="w-3 h-3 text-purple-600 shrink-0" />
+                        <span>Ver foto 1er reag.</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Formulario */}
+              <form onSubmit={handleSaveAccionSubmit} className="p-5 space-y-4">
+                {accionError && (
+                  <div className="p-3 bg-rose-100 border border-rose-300 rounded-xl text-rose-800 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{accionError}</span>
+                  </div>
+                )}
+
+                {/* Asesor que ejecuta la acción */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Asesor que registra la acción *
+                  </label>
+                  <select
+                    value={accionAdvisorName}
+                    onChange={(e) => setAccionAdvisorName(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white font-medium"
+                    required
+                  >
+                    {sellers.map((s) => (
+                      <option key={s.id} value={s.name}>
+                        {s.name} ({s.dealerCompany})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 1. Campo ACCION EJECUTADA (Obligatorio) */}
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-wide text-rose-900 mb-1">
+                    1. ACCION EJECUTADA *
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={accionText}
+                    onChange={(e) => setAccionText(e.target.value)}
+                    placeholder="Describe exactamente la acción ejecutada para este ítem (ej: Se contactó con bodega/aduana, despacho programado, se informó al taller y aseguradora...)"
+                    className="w-full px-3 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white leading-relaxed"
+                    required
+                    autoFocus={!requiresAdmin}
+                  />
+                </div>
+
+                {/* 2. Campo NUEVA FECHA DE ENTREGA (Obligatorio) */}
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <label className="block text-xs font-black uppercase tracking-wide text-indigo-950">
+                    2. NUEVA FECHA DE ENTREGA *
+                  </label>
+                  <input
+                    type="date"
+                    value={accionNuevaFecha}
+                    min={getTomorrowEcuador()}
+                    onChange={(e) => setAccionNuevaFecha(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-white"
+                    required
+                  />
+
+                  {/* Previsualización del nuevo estado del Semáforo */}
+                  {accionNuevaFecha && (() => {
+                    const newDiff = getDiffDaysFromToday(accionNuevaFecha);
+                    if (newDiff <= 0) {
+                      return (
+                        <div className="text-2xs text-rose-700 font-bold flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                          <span>Selecciona una fecha posterior a hoy ({getTodayEcuador()}) para reagendar.</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="text-2xs text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0"></span>
+                        <span>Pasará a Semáforo 🟣 Reagendada ({newDiff} día{newDiff > 1 ? 's' : ''} hasta nueva fecha). No podrá reagendarse de nuevo sin clave de administrador.</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* 3. Fotografía obligatoria del correo electrónico enviado al seguro */}
+                <div className="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-200 space-y-2.5">
+                  <label className="block text-xs font-black uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
+                    <Camera className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>3. FOTOGRAFÍA DEL CORREO ENVIADO AL SEGURO *</span>
+                  </label>
+
+                  {accionFotoCorreo ? (
+                    <div className="flex items-center gap-3 p-2.5 bg-white rounded-xl border border-indigo-200">
+                      <img
+                        src={accionFotoCorreo}
+                        alt="Vista previa correo enviado al seguro"
+                        className="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0 cursor-pointer"
+                        onClick={() => setPhotoPreview({
+                          src: accionFotoCorreo,
+                          title: 'Vista previa de fotografía del correo enviado al seguro',
+                          subtitle: accionFotoCorreoNombre || undefined
+                        })}
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-xs font-bold text-emerald-800 flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>Fotografía cargada</span>
+                        </p>
+                        {accionFotoCorreoNombre && (
+                          <p className="text-[11px] text-slate-500 truncate">{accionFotoCorreoNombre}</p>
+                        )}
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <label className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 cursor-pointer underline underline-offset-2">
+                            Cambiar foto
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleEmailPhotoChange}
+                              className="hidden"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccionFotoCorreo('');
+                              setAccionFotoCorreoNombre('');
+                            }}
+                            className="text-[11px] font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center gap-1.5 p-4 border-2 border-dashed border-indigo-300 hover:border-indigo-500 rounded-xl bg-white hover:bg-indigo-50/40 transition-colors cursor-pointer text-center">
+                      <Camera className="w-6 h-6 text-indigo-600" />
+                      <span className="text-xs font-bold text-indigo-900">
+                        {isProcessingPhoto ? 'Procesando imagen...' : 'Subir fotografía / captura del correo enviado al seguro'}
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Paso obligatorio (PNG, JPG o captura de pantalla)
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleEmailPhotoChange}
+                        disabled={isProcessingPhoto}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* 4. Contraseña de Administrador (estrictamente oculta, sin mostrar clave) cuando ya fue reagendada o venció sin gestionarse el mismo día */}
+                {requiresAdmin && (
+                  <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 space-y-1.5">
+                    <label className="block text-xs font-black uppercase tracking-wide text-amber-950 flex items-center gap-1.5">
+                      <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Contraseña de Administrador *</span>
+                    </label>
+                    <input
+                      type="password"
+                      value={accionAdminCode}
+                      onChange={(e) => setAccionAdminCode(e.target.value)}
+                      placeholder="Ingresa contraseña de administrador"
+                      autoComplete="off"
+                      className="w-full px-3 py-2 text-xs font-mono font-bold border border-amber-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600 bg-white"
+                      required
+                      autoFocus
+                    />
+                  </div>
+                )}
+
+                {/* Botones */}
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setAccionTarget(null)}
+                    disabled={isSavingAccion || isProcessingPhoto}
+                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingAccion || isProcessingPhoto}
+                    className="px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 rounded-xl shadow-md shadow-rose-600/25 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {requiresAdmin ? <KeyRound className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                    <span>
+                      {isSavingAccion
+                        ? 'Guardando...'
+                        : hasExistingReschedule
+                          ? 'Desbloquear y Guardar Cambios'
+                          : isOverdueNotManagedSameDay
+                            ? 'Autorizar y Guardar Reagendamiento'
+                            : 'Guardar Reagendamiento'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL 6: VISOR DE FOTOGRAFÍA DEL CORREO ENVIADO AL SEGURO */}
+      {photoPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+          onClick={() => setPhotoPreview(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold truncate">{photoPreview.title}</p>
+                {photoPreview.subtitle && (
+                  <p className="text-[11px] text-slate-300 truncate">{photoPreview.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoPreview(null)}
+                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-3 bg-slate-100 flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img
+                src={photoPreview.src}
+                alt={photoPreview.title}
+                className="max-w-full max-h-[70vh] rounded-lg object-contain shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+});

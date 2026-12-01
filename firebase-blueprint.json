@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "ProductionLog": {
+      "title": "ProductionLog",
+      "description": "Daily commercial activity or closed sale recorded by a seller",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerCompany": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientCompany": { "type": "string" },
+        "activityType": { "type": "string" },
+        "amount": { "type": "number" },
+        "productService": { "type": "string" },
+        "notes": { "type": "string" },
+        "outcome": { "type": "string" },
+        "syncedToCalendar": { "type": "boolean" },
+        "registeredAt": { "type": "string" }
+      },
+      "required": ["id", "date", "sellerId", "amount", "activityType"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Commercial account or insurance agency with contact info, purchase history, notes, and preferences",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "company": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "position": { "type": "string" },
+        "email": { "type": "string" },
+        "secondaryEmail": { "type": "string" },
+        "phone": { "type": "string" },
+        "secondaryPhone": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "assignedSellerId": { "type": "string" },
+        "stage": { "type": "string" },
+        "estimatedValue": { "type": "number" },
+        "probability": { "type": "number" },
+        "lastInteractionDate": { "type": "string" },
+        "nextFollowUpDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "category": { "type": "string" },
+        "preferences": { "type": "object" },
+        "purchaseHistory": { "type": "array" },
+        "importantNotes": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "lastUpdatedBy": { "type": "string" }
+      },
+      "required": ["id", "company", "assignedSellerId", "stage"]
+    },
+    "Seller": {
+      "title": "Seller",
+      "description": "Sales representative details and quota",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "dealerCompany": { "type": "string" },
+        "avatar": { "type": "string" },
+        "phone": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "monthlyTarget": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "name", "dealerCompany", "monthlyTarget"]
+    },
+    "ImportacionItem": {
+      "title": "ImportacionItem",
+      "description": "Imported items tracked by vehicle plate with seller, CRM client, and delay days measurement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "dealerCompany": { "type": "string" },
+        "clientId": { "type": "string" },
+        "aseguradora": { "type": "string" },
+        "clientPhoto": { "type": "string" },
+        "placa": { "type": "string", "maxLength": 7 },
+        "items": { "type": "array" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "sellerId", "aseguradora", "placa", "status"]
+    }
+  },
+  "firestore": {
+    "/logs/{logId}": {
+      "schema": "ProductionLog",
+      "description": "Collection of production logs and sales records"
+    },
+    "/clients/{clientId}": {
+      "schema": "Client",
+      "description": "Collection of client accounts and stages"
+    },
+    "/sellers/{sellerId}": {
+      "schema": "Seller",
+      "description": "Collection of seller targets and profiles"
+    },
+    "/importaciones/{importId}": {
+      "schema": "ImportacionItem",
+      "description": "Collection of tracked imports and deliveries"
+    }
+  }
+}

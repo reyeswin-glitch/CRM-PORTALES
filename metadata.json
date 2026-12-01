@@ -1,0 +1,8 @@
+{
+  "name": "VentasSync CRM - Equipo Comercial 360",
+  "description": "Gestión en tiempo real para equipo de 3 vendedores con métricas individuales, reportes de producción diaria por cliente, alertas WhatsApp automáticas a las 17:00 y sincronización de calendario de seguimiento.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
