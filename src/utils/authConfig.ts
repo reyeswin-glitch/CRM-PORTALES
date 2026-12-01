@@ -1,4 +1,5 @@
 export const AUTHORIZED_LOGIN_EMAILS = [
+  'reyes.win@gmail.com',
   'rodoqui3418@gmail.com',
   'nandob434@gmail.com',
   'jorgerubio1881@gmail.com',
