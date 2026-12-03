@@ -15,7 +15,7 @@ import {
   X 
 } from 'lucide-react';
 import { Seller, SellerId, CompanyFilter, NavigationTab } from '../types';
-import { isEcuadorWorkday, isEcuadorHoliday, getEcuadorDateString } from '../utils/whatsapp';
+import { getEcuadorDateString } from '../utils/whatsapp';
 import { formatMonthSpanish, formatDateSpanish, isCurrentMonth, shiftDateStr } from '../utils/calendar';
 
 interface HeaderProps {
@@ -92,97 +92,36 @@ const HeaderLiveClock: React.FC<{ isCloudConnected?: boolean; variant: 'desktop'
     second: '2-digit',
   });
 
-  const isWorkday = isEcuadorWorkday(currentTime);
-  const isHoliday = isEcuadorHoliday(currentTime);
-
-  let countdown;
-  if (!isWorkday) {
-    countdown = {
-      label: isHoliday ? 'Feriado Ecuador' : 'Fin de semana',
-      isPast: false,
-      isWorkday: false,
-      diffString: isHoliday ? 'Feriado nacional' : 'Días hábiles: Lun a Vie',
-    };
-  } else {
-    const target = new Date(currentTime);
-    target.setHours(17, 0, 0, 0);
-
-    let diffMs = target.getTime() - currentTime.getTime();
-    const isPast17 = diffMs <= 0;
-
-    if (isPast17) {
-      countdown = {
-        label: 'Cierre 17:00 vencido',
-        isPast: true,
-        isWorkday: true,
-        diffString: 'Hora límite alcanzada',
-      };
-    } else {
-      const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-      diffMs -= diffHours * 1000 * 60 * 60;
-      const diffMins = Math.floor(diffMs / (1000 * 60));
-      diffMs -= diffMins * 1000 * 60;
-      const diffSecs = Math.floor(diffMs / 1000);
-
-      const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-      countdown = {
-        label: 'Cierre obligatorio 17:00',
-        isPast: false,
-        isWorkday: true,
-        diffString: `${pad(diffHours)}h ${pad(diffMins)}m ${pad(diffSecs)}s`,
-      };
-    }
-  }
-
   if (variant === 'mobile') {
     return (
       <div className="flex items-center justify-between text-xs pb-2 border-b border-indigo-900/50">
         <div className="flex items-center gap-1.5 text-indigo-200 font-mono">
-          <Clock className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="tabular-nums font-bold text-white">{timeFormatted}</span>
+          <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="tabular-nums font-bold text-white whitespace-nowrap">{timeFormatted}</span>
         </div>
-        <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${
-          !countdown.isWorkday
-            ? 'bg-slate-950/80 border-slate-700 text-slate-400'
-            : countdown.isPast 
-              ? 'bg-amber-950/80 border-amber-500/40 text-amber-300' 
-              : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-        }`}>
-          {!countdown.isWorkday ? 'Lun a Vie' : countdown.isPast ? '⚠️ 17:00' : `${countdown.diffString}`}
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-3xs font-extrabold bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 whitespace-nowrap shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>{isCloudConnected ? 'En Línea' : 'Conectando...'}</span>
         </span>
       </div>
     );
   }
 
   return (
-    <div className="hidden lg:flex items-center gap-2 pl-3 ml-2 border-l border-indigo-800/60 text-xs font-mono">
-      <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-900/80 border border-indigo-500/30 text-indigo-200">
-        <Clock className="w-3 h-3 text-cyan-400" />
+    <div className="hidden lg:flex items-center gap-2 pl-3 ml-2 border-l border-indigo-800/60 text-xs font-mono shrink-0 whitespace-nowrap">
+      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-indigo-500/30 text-indigo-200 whitespace-nowrap shrink-0">
+        <Clock className="w-3 h-3 text-cyan-400 shrink-0" />
         <span className="tabular-nums font-bold text-white">{timeFormatted}</span>
       </div>
-      <span className="text-indigo-400/60">·</span>
-      <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${
-        !countdown.isWorkday
-          ? 'bg-slate-900/60 border-slate-700 text-slate-400'
-          : countdown.isPast 
-            ? 'bg-amber-950/80 border-amber-500/40 text-amber-300' 
-            : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-      }`}>
-        {!countdown.isWorkday
-          ? 'Días hábiles: Lun a Vie'
-          : countdown.isPast 
-            ? '⚠️ Cierre 17:00 activo' 
-            : `Cierre 17:00 en ${countdown.diffString}`}
-      </span>
-      <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-3xs font-extrabold bg-emerald-950/80 border border-emerald-400/50 text-emerald-300">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-3xs font-extrabold bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 whitespace-nowrap shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <span>{isCloudConnected ? 'En Línea' : 'Conectando...'}</span>
       </span>
       <span
         title="Cambios protegidos con contraseña de seguridad y bloqueo anti-borrado activo"
-        className="hidden 2xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-3xs font-extrabold bg-amber-950/70 border border-amber-400/40 text-amber-200"
+        className="hidden 2xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-3xs font-extrabold bg-amber-950/70 border border-amber-400/40 text-amber-200 whitespace-nowrap shrink-0"
       >
-        <ShieldCheck className="w-3 h-3 text-amber-300" />
+        <ShieldCheck className="w-3 h-3 text-amber-300 shrink-0" />
         <span>Protegida</span>
       </span>
     </div>
@@ -244,7 +183,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </div>
             </a>
 
-            {/* Live Clock & 17:00 countdown badge (hidden on small screens, visible on lg+) */}
+            {/* Live Clock & Status badges (hidden on small screens, visible on lg+) */}
             <HeaderLiveClock isCloudConnected={isCloudConnected} variant="desktop" />
           </div>
 
