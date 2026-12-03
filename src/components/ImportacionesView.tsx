@@ -1754,7 +1754,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
       </div>
 
       {/* KPI METRICS BAR: 8 CUADROS DE SEMÁFOROS/CONTADORES ACTIVOS + CONTADOR APARTE DE ÍTEMS CANCELADOS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2">
         
         {/* 1. Total ÓRDENES */}
         <button 
@@ -2077,14 +2077,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                         : 'border-slate-200'
                 }`}
               >
-                {/* CABECERA DE LA ORDEN: ESTRUCTURADA Y RESPONSIVA */}
-                <div className={`p-3.5 sm:p-5 bg-gradient-to-r from-slate-50 to-indigo-50/30 ${isExpanded ? 'border-b border-slate-200' : ''} space-y-3`}>
+                {/* CABECERA DE LA ORDEN: COMPILADA, ESTÉTICA Y RESPONSIVA */}
+                <div className={`p-3.5 sm:px-5 sm:py-4 bg-slate-50/70 ${isExpanded ? 'border-b border-slate-200' : ''} space-y-2.5`}>
                   
                   {/* Fila superior: Placa + Aseguradora + Semáforo */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                       {/* Badge destacado de PLACA de la ORDEN */}
-                      <div className="flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-xl border border-slate-800 shadow-xs shrink-0">
+                      <div className="flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-xl shadow-xs shrink-0">
                         <Car className="w-4 h-4 text-cyan-400 shrink-0" />
                         <div className="flex flex-col">
                           <span className="text-[9px] uppercase font-bold tracking-widest text-slate-400 leading-none">ORDEN PLACA</span>
@@ -2095,7 +2095,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                       </div>
 
                       {/* FOTO / LOGO DE LA ASEGURADORA (Base CRM compartida) */}
-                      <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-2xs min-w-0 flex-1 sm:flex-initial">
+                      <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200/90 min-w-0 flex-1 sm:flex-initial">
                         <img 
                           src={clientPhoto} 
                           alt={importacion.aseguradora} 
@@ -2114,28 +2114,26 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     </div>
 
                     {/* BADGE DE SEMÁFORO DE LA ORDEN */}
-                    <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs shadow-2xs w-full sm:w-auto justify-center sm:justify-start ${casoSem.badgeClass}`}>
-                      <span className={`w-2.5 h-2.5 rounded-full ${casoSem.lightClass} inline-block shrink-0 shadow-xs`}></span>
-                      <span className="font-extrabold tracking-tight text-center sm:text-left">{casoSem.badgeTitle}</span>
+                    <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs w-full sm:w-auto justify-center sm:justify-start shrink-0 ${casoSem.badgeClass}`}>
+                      <span className={`w-2 h-2 rounded-full ${casoSem.lightClass} inline-block shrink-0`}></span>
+                      <span className="font-extrabold tracking-tight text-center sm:text-left whitespace-nowrap">{casoSem.badgeTitle}</span>
                     </div>
                   </div>
 
-                  {/* Fila inferior: Metadatos compactos + Acciones */}
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                  {/* Fila inferior: Metadatos unificados sin ruido visual + Acciones */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-1">
                     
-                    {/* Metadatos: Asesor/Empresa + Subido + Contadores */}
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs">
-                      {/* Asesor Comercial y Empresa (editable con clave de supervisor) */}
-                      <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-start gap-1.5 text-xs text-slate-600 bg-white/80 px-2.5 py-1.5 rounded-xl border border-slate-200/80 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-medium truncate">{importacion.sellerName}</span>
-                          <span className={`text-3xs font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
-                            importacion.dealerCompany === 'Surmotor' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
-                          }`}>
-                            {importacion.dealerCompany}
-                          </span>
-                        </div>
+                    {/* Metadatos compilados en línea limpia con separadores */}
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600 min-w-0">
+                      {/* Asesor Comercial y Empresa */}
+                      <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 min-w-0">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-semibold text-slate-800 truncate">{importacion.sellerName}</span>
+                        <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${
+                          importacion.dealerCompany === 'Surmotor' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                        }`}>
+                          {importacion.dealerCompany}
+                        </span>
                         {onUpdateOrderSellerCompany && (
                           <button
                             type="button"
@@ -2146,7 +2144,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                               setEditOrderSupervisorCode('');
                               setEditOrderError('');
                             }}
-                            className="ml-0.5 min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer shrink-0"
+                            className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer shrink-0"
                             title="Modificar vendedor y empresa (requiere clave de supervisor)"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -2155,70 +2153,62 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                         )}
                       </div>
 
+                      <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+
                       {/* Fecha en que el asesor subió el registro (Inmutable) */}
                       <div
-                        className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-100/90 px-2.5 py-1.5 rounded-xl border border-slate-200/90 min-w-0"
+                        className="flex items-center gap-1 text-[11px] text-slate-600 min-w-0"
                         title="Fecha automática de subida del registro (dato fijo, no editable)"
                       >
-                        <Lock className="w-3 h-3 text-slate-500 shrink-0" />
-                        <span className="font-bold text-slate-500 shrink-0">Subido:</span>
-                        <span className="font-mono font-bold text-slate-800 truncate">
+                        <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="text-slate-500 shrink-0">Subido:</span>
+                        <span className="font-mono font-semibold text-slate-800 tabular-nums truncate">
                           {formatUploadDateEcuador(importacion.createdAt)}
                         </span>
                       </div>
 
+                      <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+
                       {/* Promedio de días de demora */}
-                      <div className="flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 min-w-0">
-                        <span className="text-3xs uppercase font-bold text-slate-400 shrink-0">Demora:</span>
+                      <div className="flex items-center gap-1 text-[11px] font-semibold min-w-0">
+                        <span className="text-slate-500 shrink-0">Demora:</span>
                         {promedioCaso !== null ? (
-                          <span className={`font-mono font-black ${
+                          <span className={`font-mono font-bold tabular-nums ${
                             promedioCaso <= 0 ? 'text-emerald-700' : promedioCaso <= 3 ? 'text-amber-800' : 'text-rose-700'
                           }`}>
-                            {promedioCaso > 0 ? `+${promedioCaso} d` : `${promedioCaso} d`}
+                            {promedioCaso > 0 ? `+${promedioCaso}d` : `${promedioCaso}d`}
                           </span>
                         ) : activeItemsList.length === 0 ? (
-                          <span className="text-3xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                            Sin activos
-                          </span>
+                          <span className="font-semibold text-slate-500">Sin activos</span>
                         ) : (
-                          <span className="text-3xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                            En tránsito
-                          </span>
+                          <span className="font-semibold text-amber-700">En tránsito</span>
                         )}
                       </div>
 
+                      <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+
                       {/* Contador de Ítems Activos Entregados o Filtrados */}
-                      <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-2xs flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <Package className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="text-3xs uppercase font-bold text-slate-400">Repuestos:</span>
-                        </div>
+                      <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 text-[11px] font-semibold flex-wrap">
+                        <Package className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                        <span className="text-slate-500">Repuestos:</span>
                         {semaforoFilter !== 'todos' && visibleItems.length !== itemsList.length ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-black text-slate-900">
-                              {visibleItems.length}/{semaforoFilter === 'cancelados' ? itemsList.length : activeItemsList.length}
+                          <span className="font-mono font-bold text-slate-900 tabular-nums">
+                            {visibleItems.length}/{semaforoFilter === 'cancelados' ? itemsList.length : activeItemsList.length}{' '}
+                            <span className="font-sans font-semibold text-indigo-700">
+                              ({visibleItems.length} {semaforoFilter === 'cancelados' ? 'cancel.' : 'en estado'})
                             </span>
-                            <span className={`text-3xs font-extrabold px-1.5 py-0.5 rounded-md border ${
-                              semaforoFilter === 'cancelados'
-                                ? 'bg-slate-100 text-slate-700 border-slate-300'
-                                : 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                            }`}>
-                              {visibleItems.length} {semaforoFilter === 'cancelados' ? 'cancel.' : 'en estado'}
-                            </span>
-                          </div>
+                          </span>
                         ) : (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono font-black text-slate-900">
-                              {entregadosPlaca}/{activeItemsList.length}
-                            </span>
-                            <span className={`text-3xs font-extrabold px-1.5 py-0.5 rounded-md ${
+                          <span className="font-mono font-bold text-slate-900 tabular-nums flex items-center gap-1.5 flex-wrap">
+                            <span>{entregadosPlaca}/{activeItemsList.length}</span>
+                            <span className={`font-sans text-[10px] font-bold px-1.5 py-0.5 rounded ${
                               activeItemsList.length === 0
-                                ? 'bg-slate-100 text-slate-700 border border-slate-300'
+                                ? 'bg-slate-200/70 text-slate-700'
                                 : entregadosPlaca === activeItemsList.length
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                  ? 'bg-emerald-100 text-emerald-800'
                                   : entregadosPlaca > 0
-                                    ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                                    : 'bg-slate-100 text-slate-600'
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : 'bg-slate-200/70 text-slate-700'
                             }`}>
                               {activeItemsList.length === 0
                                 ? 'Sin activos'
@@ -2228,26 +2218,26 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                             </span>
                             {canceladosPlaca > 0 && (
                               <span
-                                className="text-3xs font-extrabold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-300"
+                                className="font-sans text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700"
                                 title="Ítems cancelados (contabilizados aparte, fuera de semáforos)"
                               >
                                 {canceladosPlaca} cancel.
                               </span>
                             )}
-                          </div>
+                          </span>
                         )}
                       </div>
                     </div>
 
                     {/* Botones Desplegar y Eliminar */}
-                    <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
+                    <div className="flex items-center gap-2 w-full lg:w-auto justify-end shrink-0">
                       <button
                         type="button"
                         onClick={() => toggleOrderExpanded(importacion.id)}
-                        className={`flex-1 lg:flex-initial min-h-[42px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                        className={`flex-1 lg:flex-initial min-h-[40px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                           isExpanded
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                            : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200'
                         }`}
                       >
                         <span>{isExpanded ? `Ocultar Repuestos (${visibleItems.length})` : `Ver Repuestos (${visibleItems.length})`}</span>
@@ -2261,7 +2251,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           setAdminCodeInput('');
                           setAdminCodeError('');
                         }}
-                        className="min-h-[42px] min-w-[42px] sm:min-h-[36px] sm:min-w-[36px] p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 bg-white border border-slate-200 hover:border-rose-300 transition-all cursor-pointer flex items-center justify-center shrink-0 active:scale-95"
+                        className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 bg-white border border-slate-200 hover:border-rose-300 transition-all cursor-pointer flex items-center justify-center shrink-0 active:scale-95"
                         title="Eliminar esta orden (requiere código de administrador)"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -2364,12 +2354,10 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                             key={item.id || idx}
                             className={`p-3.5 sm:p-4 space-y-3 ${
                               isCancelled
-                                ? 'bg-slate-50/90 border-l-4 border-l-slate-400'
+                                ? 'bg-slate-50/90'
                                 : isRedAlert
-                                  ? 'bg-rose-50/35 border-l-4 border-l-rose-500'
-                                  : hasRecordedAction
-                                    ? 'bg-white border-l-4 border-l-purple-500'
-                                    : 'bg-white'
+                                  ? 'bg-rose-50/35'
+                                  : 'bg-white'
                             }`}
                           >
                             {/* Código + Semáforo */}
@@ -2755,564 +2743,551 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                       })}
                     </div>
 
-                    {/* VISTA ESCRITORIO (>= lg): TABLA + LÍNEA DE TIEMPO UNIFICADA SIN INFORMACIÓN DISGREGADA */}
-                    <div className="hidden lg:block overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            <th className="py-2.5 px-4 w-36">1. Código</th>
-                            <th className="py-2.5 px-4 min-w-[180px]">2. Descripción</th>
-                            <th className="py-2.5 px-4 w-36">Fecha Registro</th>
-                            <th className="py-2.5 px-4 w-40">3. Fecha Base / Ofrecida</th>
-                            <th className="py-2.5 px-4 w-40">4. Fecha de Entrega</th>
-                            <th className="py-2.5 px-4 w-40 text-center">Semáforo</th>
-                            <th className="py-2.5 px-4 w-36 text-center">Contador de Días</th>
-                            <th className="py-2.5 px-4 w-44 text-right">Entrega por Ítem</th>
-                          </tr>
-                        </thead>
-                        <tbody className="text-xs">
-                          {visibleItems.map((item, idx) => {
-                            const isCancelled = item.status === 'cancelado';
-                            const isDelivered = item.status === 'entregado';
-                            const semInfo = getItemSemaforo(item);
-                            const isRedAlert = !isDelivered && !isCancelled && semInfo.isRojo;
-                            const hasRecordedAction = !isCancelled && Boolean(item.accionEjecutada && item.nuevaFechaEntrega);
-                            const canRegisterAccion = isRedAlert && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
-                            const effectiveDate = getEffectiveTargetDate(item);
-                            const daysDiff = isDelivered 
-                              ? (item.diasDiferencia !== undefined ? item.diasDiferencia : calculateDaysDifference(effectiveDate, item.fechaEntrega))
-                              : null;
-                            const hasSubRow = isCancelled || hasRecordedAction || isRedAlert;
+                    {/* VISTA ESCRITORIO (>= lg): GRILLA COMPILADA SIN DESBORDAMIENTO HORIZONTAL */}
+                    <div className="hidden lg:block">
+                      {/* Cabecera de columnas compiladas (cabe al 100% desde 1024px hasta 1440px+) */}
+                      <div className="px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 grid grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(150px,1fr)_minmax(130px,0.85fr)_auto] gap-4 items-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <div>Repuesto y Registro</div>
+                        <div>Fechas y Entrega</div>
+                        <div>Semáforo</div>
+                        <div>Cumplimiento</div>
+                        <div className="text-right min-w-[175px]">Acciones</div>
+                      </div>
 
-                            const firstDate = item.primeraFechaReagendada || item.nuevaFechaEntrega;
-                            const firstAction = semInfo.isReagendado2da
-                              ? (item.primeraAccionEjecutada || item.accionEjecutada)
-                              : item.accionEjecutada;
-                            const firstActor = semInfo.isReagendado2da
-                              ? item.primeraAccionEjecutadaPor
-                              : (item.primeraAccionEjecutadaPor || item.accionEjecutadaPor);
-                            const firstAt = semInfo.isReagendado2da
-                              ? item.primeraAccionEjecutadaAt
-                              : (item.primeraAccionEjecutadaAt || item.accionEjecutadaAt);
-                            const firstPhoto = semInfo.isReagendado2da
-                              ? item.primeraAccionFotoCorreo
-                              : (item.primeraAccionFotoCorreo || item.accionFotoCorreo);
-                            const firstPhotoName = semInfo.isReagendado2da
-                              ? item.primeraAccionFotoCorreoNombre
-                              : (item.primeraAccionFotoCorreoNombre || item.accionFotoCorreoNombre);
+                      <div className="divide-y divide-slate-200">
+                        {visibleItems.map((item, idx) => {
+                          const isCancelled = item.status === 'cancelado';
+                          const isDelivered = item.status === 'entregado';
+                          const semInfo = getItemSemaforo(item);
+                          const isRedAlert = !isDelivered && !isCancelled && semInfo.isRojo;
+                          const hasRecordedAction = !isCancelled && Boolean(item.accionEjecutada && item.nuevaFechaEntrega);
+                          const canRegisterAccion = isRedAlert && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
+                          const effectiveDate = getEffectiveTargetDate(item);
+                          const daysDiff = isDelivered 
+                            ? (item.diasDiferencia !== undefined ? item.diasDiferencia : calculateDaysDifference(effectiveDate, item.fechaEntrega))
+                            : null;
+                          const hasSubRow = isCancelled || hasRecordedAction || isRedAlert;
 
-                            const secondDate = item.segundaFechaReagendada || item.nuevaFechaEntrega;
-                            const secondAction = item.segundaAccionEjecutada || item.accionEjecutada;
-                            const secondActor = item.segundaAccionEjecutadaPor || item.accionEjecutadaPor;
-                            const secondAt = item.segundaAccionEjecutadaAt || item.accionEjecutadaAt;
-                            const secondPhoto = item.segundaAccionFotoCorreo || item.accionFotoCorreo;
-                            const secondPhotoName = item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre;
+                          const firstDate = item.primeraFechaReagendada || item.nuevaFechaEntrega;
+                          const firstAction = semInfo.isReagendado2da
+                            ? (item.primeraAccionEjecutada || item.accionEjecutada)
+                            : item.accionEjecutada;
+                          const firstActor = semInfo.isReagendado2da
+                            ? item.primeraAccionEjecutadaPor
+                            : (item.primeraAccionEjecutadaPor || item.accionEjecutadaPor);
+                          const firstAt = semInfo.isReagendado2da
+                            ? item.primeraAccionEjecutadaAt
+                            : (item.primeraAccionEjecutadaAt || item.accionEjecutadaAt);
+                          const firstPhoto = semInfo.isReagendado2da
+                            ? item.primeraAccionFotoCorreo
+                            : (item.primeraAccionFotoCorreo || item.accionFotoCorreo);
+                          const firstPhotoName = semInfo.isReagendado2da
+                            ? item.primeraAccionFotoCorreoNombre
+                            : (item.primeraAccionFotoCorreoNombre || item.accionFotoCorreoNombre);
 
-                            return (
-                              <React.Fragment key={item.id || idx}>
-                                <tr className={`hover:bg-slate-50/60 transition-colors ${
-                                  idx > 0 ? 'border-t border-slate-200' : ''
-                                } ${
-                                  isCancelled
-                                    ? 'bg-slate-50/90 text-slate-500 border-l-4 border-l-slate-400'
-                                    : isRedAlert
-                                      ? 'bg-rose-50/30 border-l-4 border-l-rose-500'
-                                      : hasRecordedAction
-                                        ? 'border-l-4 border-l-indigo-500'
-                                        : ''
-                                }`}>
-                                  
-                                  {/* CÓDIGO */}
-                                  <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap align-middle">
-                                    <div className="flex items-center gap-1.5">
+                          const secondDate = item.segundaFechaReagendada || item.nuevaFechaEntrega;
+                          const secondAction = item.segundaAccionEjecutada || item.accionEjecutada;
+                          const secondActor = item.segundaAccionEjecutadaPor || item.accionEjecutadaPor;
+                          const secondAt = item.segundaAccionEjecutadaAt || item.accionEjecutadaAt;
+                          const secondPhoto = item.segundaAccionFotoCorreo || item.accionFotoCorreo;
+                          const secondPhotoName = item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre;
+
+                          const openRescheduleEditDesktop = () => {
+                            const todayEc = getTodayEcuador();
+                            const defaultNextDate = item.nuevaFechaEntrega && item.nuevaFechaEntrega > todayEc
+                              ? item.nuevaFechaEntrega
+                              : getTomorrowEcuador();
+                            setAccionTarget({
+                              importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                              item,
+                              placa: importacion.placa,
+                              aseguradora: importacion.aseguradora,
+                              sellerName: importacion.sellerName,
+                              semLabel: semInfo.label,
+                              isEditMode: true,
+                            });
+                            setAccionText(item.accionEjecutada || '');
+                            setAccionNuevaFecha(defaultNextDate);
+                            const isEditingExisting2da = Boolean(item.segundaFechaReagendada || (item.reagendamientoCount ?? 0) >= 2);
+                            setAccionFotoCorreo(isEditingExisting2da ? (item.segundaAccionFotoCorreo || item.accionFotoCorreo || '') : '');
+                            setAccionFotoCorreoNombre(isEditingExisting2da ? (item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre || '') : '');
+                            setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
+                            setAccionAdminCode('');
+                            setAccionError('');
+                          };
+
+                          const openRescheduleCreateDesktop = () => {
+                            const alreadyHasPartial = Boolean(item.accionEjecutada || item.nuevaFechaEntrega || item.accionFotoCorreo);
+                            setAccionTarget({
+                              importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                              item,
+                              placa: importacion.placa,
+                              aseguradora: importacion.aseguradora,
+                              sellerName: importacion.sellerName,
+                              semLabel: semInfo.label,
+                              isEditMode: alreadyHasPartial,
+                            });
+                            setAccionText(item.accionEjecutada || '');
+                            setAccionNuevaFecha(item.nuevaFechaEntrega || getTomorrowEcuador());
+                            setAccionFotoCorreo(item.accionFotoCorreo || '');
+                            setAccionFotoCorreoNombre(item.accionFotoCorreoNombre || '');
+                            setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
+                            setAccionAdminCode('');
+                            setAccionError('');
+                          };
+
+                          return (
+                            <div
+                              key={item.id || idx}
+                              className={`transition-colors ${
+                                isCancelled
+                                  ? 'bg-slate-50/90 text-slate-500'
+                                  : isRedAlert
+                                    ? 'bg-rose-50/25'
+                                    : 'bg-white hover:bg-slate-50/50'
+                              }`}
+                            >
+                              {/* FILA PRINCIPAL COMPILADA */}
+                              <div className="px-5 py-3.5 grid grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(150px,1fr)_minmax(130px,0.85fr)_auto] gap-4 items-center">
+                                
+                                {/* 1. REPUESTO (CÓDIGO + DESCRIPCIÓN + FECHA REGISTRO) */}
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs text-slate-900">
                                       {isCancelled ? (
                                         <Ban className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                       ) : (
                                         <Package className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                                       )}
                                       <span className={isCancelled ? 'line-through text-slate-500' : ''}>{item.codigo}</span>
-                                    </div>
-                                  </td>
-
-                                  {/* DESCRIPCIÓN */}
-                                  <td className="py-3.5 px-4 text-slate-700 leading-relaxed align-middle">
-                                    <span className={isCancelled ? 'line-through text-slate-500' : ''}>{item.descripcion}</span>
-                                  </td>
-
-                                  {/* FECHA EN QUE EL ASESOR SUBIÓ EL REGISTRO */}
-                                  <td className="py-3.5 px-4 whitespace-nowrap align-middle">
-                                    <div
-                                      className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 select-all"
-                                      title="Fecha automática de subida por el asesor (no editable)"
+                                    </span>
+                                    <span className="text-slate-300" aria-hidden="true">·</span>
+                                    <span
+                                      className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 tabular-nums"
+                                      title="Fecha automática de registro (inmutable)"
                                     >
                                       <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                                      <span>{formatUploadDateEcuador(item.createdAt || importacion.createdAt)}</span>
-                                    </div>
-                                  </td>
+                                      <span>Reg: {formatUploadDateEcuador(item.createdAt || importacion.createdAt)}</span>
+                                    </span>
+                                  </div>
+                                  <p className={`text-xs leading-snug break-words ${isCancelled ? 'line-through text-slate-500' : 'text-slate-700 font-medium'}`}>
+                                    {item.descripcion}
+                                  </p>
+                                </div>
 
-                                  {/* FECHA OFRECIDA BASE */}
-                                  <td className="py-3.5 px-4 whitespace-nowrap text-slate-700 align-middle">
-                                    {item.nuevaFechaEntrega ? (
-                                      <div className="flex flex-col gap-0.5">
-                                        <div className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-md border w-fit ${
-                                          semInfo.isReagendado2da
-                                            ? 'text-fuchsia-900 bg-fuchsia-50 border-fuchsia-200'
-                                            : 'text-indigo-800 bg-indigo-50 border-indigo-200'
-                                        }`}>
-                                          <Calendar className="w-3 h-3 shrink-0" />
-                                          <span>{semInfo.isReagendado2da ? `2da: ${secondDate}` : `1ra: ${firstDate}`}</span>
-                                        </div>
-                                        <span className="text-[10px] font-mono text-slate-400 line-through pl-0.5">
-                                          Orig: {item.fechaOfrecida}
-                                        </span>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-1 font-mono font-semibold">
-                                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                        <span className={isCancelled ? 'line-through text-slate-400' : ''}>{item.fechaOfrecida}</span>
-                                      </div>
-                                    )}
-                                  </td>
-
-                                  {/* FECHA DE ENTREGA / CANCELACIÓN */}
-                                  <td className="py-3.5 px-4 whitespace-nowrap align-middle">
-                                    {isCancelled ? (
-                                      <div className="flex items-center gap-1 font-mono font-bold text-slate-700 bg-slate-100 px-2 py-1 rounded-lg border border-slate-300 w-fit">
-                                        <Ban className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                                        <span>Cancelado: {item.fechaCancelacion || 'Registrado'}</span>
-                                      </div>
-                                    ) : isDelivered && item.fechaEntrega ? (
-                                      <div className="flex items-center gap-1 font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 w-fit">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                        <span>{item.fechaEntrega}</span>
-                                      </div>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                                        <Clock className="w-3 h-3 text-amber-600" />
-                                        <span>Pendiente</span>
-                                      </span>
-                                    )}
-                                  </td>
-
-                                  {/* SEMÁFORO DE ALERTA DEL REPUESTO */}
-                                  <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
-                                    {isCancelled ? (
-                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border bg-slate-100 text-slate-700 border-slate-300 font-bold">
-                                        <span className="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
-                                        <span>Fuera de semáforo</span>
-                                      </span>
-                                    ) : (
-                                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border ${semInfo.badgeClass}`}>
-                                        <span className={`w-2 h-2 rounded-full ${semInfo.dotColor} shrink-0`}></span>
-                                        <span>{semInfo.label}</span>
-                                      </span>
-                                    )}
-                                  </td>
-
-                                  {/* CONTADOR DE DÍAS */}
-                                  <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
-                                    {isCancelled ? (
-                                      <span className="inline-flex items-center gap-1 text-2xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                                        Excluido
-                                      </span>
-                                    ) : isDelivered && daysDiff !== null ? (
-                                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-bold text-xs border ${
-                                        daysDiff <= 0 
-                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
-                                          : daysDiff <= 3 
-                                            ? 'bg-amber-50 text-amber-900 border-amber-200' 
-                                            : 'bg-rose-50 text-rose-800 border-rose-200'
+                                {/* 2. FECHAS Y ENTREGA COMPILADAS */}
+                                <div className="min-w-0 space-y-1 text-[11px]">
+                                  {item.nuevaFechaEntrega ? (
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className={`inline-flex items-center gap-1 font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                        semInfo.isReagendado2da
+                                          ? 'text-fuchsia-900 bg-fuchsia-50 border-fuchsia-200'
+                                          : 'text-indigo-800 bg-indigo-50 border-indigo-200'
                                       }`}>
-                                        {daysDiff > 0 ? `+${daysDiff} d demora` : daysDiff === 0 ? '0 d (a tiempo)' : `${Math.abs(daysDiff)} d anticipado`}
+                                        <Calendar className="w-3 h-3 shrink-0" />
+                                        <span>{semInfo.isReagendado2da ? `2da: ${secondDate}` : `1ra: ${firstDate}`}</span>
+                                      </span>
+                                      <span className="font-mono text-[10px] text-slate-400 line-through">
+                                        {item.fechaOfrecida}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-1 font-mono font-semibold text-slate-800">
+                                      <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                                      <span className={isCancelled ? 'line-through text-slate-400' : ''}>{item.fechaOfrecida}</span>
+                                    </div>
+                                  )}
+
+                                  <div>
+                                    {isCancelled ? (
+                                      <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-600">
+                                        <Ban className="w-3 h-3 text-slate-500 shrink-0" />
+                                        <span>Cancelado: {item.fechaCancelacion || 'Reg.'}</span>
+                                      </span>
+                                    ) : isDelivered && item.fechaEntrega ? (
+                                      <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700">
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                        <span>Entrega: {item.fechaEntrega}</span>
                                       </span>
                                     ) : (
-                                      <div className="flex flex-col items-center gap-0.5">
-                                        <span className="inline-flex items-center gap-1 text-2xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                                          Pendiente
-                                        </span>
-                                        {item.nuevaFechaEntrega && (
-                                          <span className="text-[10px] font-semibold text-indigo-600">
-                                            Base: Reagendada
-                                          </span>
-                                        )}
-                                      </div>
+                                      <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                                        <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                                        <span>Entrega: Pendiente</span>
+                                      </span>
                                     )}
-                                  </td>
+                                  </div>
+                                </div>
 
-                                  {/* ENTREGA / CANCELACIÓN / ELIMINACIÓN POR ÍTEM */}
-                                  <td className="py-3.5 px-4 text-right whitespace-nowrap align-middle">
-                                    <div className="inline-flex items-center justify-end gap-1.5">
-                                      {isCancelled ? (
-                                        <span className="text-3xs text-slate-700 font-bold inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300">
-                                          <Ban className="w-3.5 h-3.5 text-slate-600" />
-                                          <span>ITEM CANCELADO</span>
-                                        </span>
-                                      ) : !isDelivered ? (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setDeliveryTarget({
-                                                importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
-                                                item,
-                                                placa: importacion.placa,
-                                                aseguradora: importacion.aseguradora,
-                                              });
-                                              setDeliveryDate(getTodayEcuador());
-                                              setDeliveryNotes('');
-                                            }}
-                                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer active:scale-95"
-                                            title={`Registrar entrega individual para el ítem ${item.codigo}`}
-                                          >
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>Entregar este Ítem</span>
-                                          </button>
-                                          {onCancelItem && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setCancelTarget({
-                                                  importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
-                                                  item,
-                                                  placa: importacion.placa,
-                                                  aseguradora: importacion.aseguradora,
-                                                });
-                                                setCancelMotivo('');
-                                                setCancelSupervisorCode('');
-                                                setCancelError('');
-                                              }}
-                                              className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer active:scale-95"
-                                              title="Cancelar este ítem (requiere contraseña de supervisor)"
-                                            >
-                                              <Ban className="w-3 h-3" />
-                                              <span>Cancelar Ítem</span>
-                                            </button>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <span className="text-3xs text-emerald-800 font-bold inline-flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                          <span>Ítem Entregado</span>
+                                {/* 3. SEMÁFORO */}
+                                <div className="min-w-0">
+                                  {isCancelled ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border bg-slate-100 text-slate-700 border-slate-300 font-bold whitespace-nowrap">
+                                      <span className="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+                                      <span>Fuera de semáforo</span>
+                                    </span>
+                                  ) : (
+                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap ${semInfo.badgeClass}`}>
+                                      <span className={`w-2 h-2 rounded-full ${semInfo.dotColor} shrink-0`}></span>
+                                      <span>{semInfo.label}</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* 4. CUMPLIMIENTO / CONTADOR DE DÍAS */}
+                                <div className="min-w-0 text-xs tabular-nums">
+                                  {isCancelled ? (
+                                    <span className="text-[11px] font-semibold text-slate-500">Excluido</span>
+                                  ) : isDelivered && daysDiff !== null ? (
+                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${
+                                      daysDiff <= 0 
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
+                                        : daysDiff <= 3 
+                                          ? 'bg-amber-50 text-amber-900 border-amber-200' 
+                                          : 'bg-rose-50 text-rose-800 border-rose-200'
+                                    }`}>
+                                      {daysDiff > 0 ? `+${daysDiff}d demora` : daysDiff === 0 ? '0d (a tiempo)' : `${Math.abs(daysDiff)}d anticip.`}
+                                    </span>
+                                  ) : (
+                                    <div className="space-y-0.5">
+                                      <span className="text-[11px] font-semibold text-slate-600 block">
+                                        En tránsito
+                                      </span>
+                                      {item.nuevaFechaEntrega && (
+                                        <span className="text-[10px] font-semibold text-indigo-600 block">
+                                          Base: Reagendada
                                         </span>
                                       )}
-                                      {onDeleteItem && (
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* 5. ACCIONES (COMPACTAS Y SIEMPRE VISIBLES) */}
+                                <div className="flex items-center justify-end gap-1.5 shrink-0 min-w-[175px]">
+                                  {isCancelled ? (
+                                    <span className="text-[11px] text-slate-700 font-bold inline-flex items-center gap-1 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300 whitespace-nowrap">
+                                      <Ban className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                                      <span>Cancelado</span>
+                                    </span>
+                                  ) : !isDelivered ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDeliveryTarget({
+                                            importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
+                                            item,
+                                            placa: importacion.placa,
+                                            aseguradora: importacion.aseguradora,
+                                          });
+                                          setDeliveryDate(getTodayEcuador());
+                                          setDeliveryNotes('');
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                                        title={`Registrar entrega individual para el ítem ${item.codigo}`}
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Entregar</span>
+                                      </button>
+                                      {onCancelItem && (
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            const sourceId = (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id;
-                                            const sameDocCount = itemsList.filter(
-                                              (x) => ((x as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id) === sourceId
-                                            ).length;
-                                            setItemToDeleteSingle({
-                                              importacionId: sourceId,
+                                            setCancelTarget({
+                                              importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
                                               item,
                                               placa: importacion.placa,
                                               aseguradora: importacion.aseguradora,
-                                              isLastItem: sameDocCount <= 1,
                                             });
-                                            setDeleteItemSupervisorCode('');
-                                            setDeleteItemError('');
+                                            setCancelMotivo('');
+                                            setCancelSupervisorCode('');
+                                            setCancelError('');
                                           }}
-                                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer shrink-0"
-                                          title={`Eliminar ítem ${item.codigo} (requiere contraseña de supervisor)`}
+                                          className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                                          title="Cancelar este ítem (requiere contraseña de supervisor)"
                                         >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                          <span className="sr-only">Eliminar Ítem</span>
+                                          <Ban className="w-3 h-3 shrink-0" />
+                                          <span>Cancelar</span>
                                         </button>
                                       )}
+                                    </>
+                                  ) : (
+                                    <span className="text-[11px] text-emerald-800 font-bold inline-flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 whitespace-nowrap">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                      <span>Entregado</span>
+                                    </span>
+                                  )}
+                                  {onDeleteItem && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const sourceId = (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id;
+                                        const sameDocCount = itemsList.filter(
+                                          (x) => ((x as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id) === sourceId
+                                        ).length;
+                                        setItemToDeleteSingle({
+                                          importacionId: sourceId,
+                                          item,
+                                          placa: importacion.placa,
+                                          aseguradora: importacion.aseguradora,
+                                          isLastItem: sameDocCount <= 1,
+                                        });
+                                        setDeleteItemSupervisorCode('');
+                                        setDeleteItemError('');
+                                      }}
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer shrink-0"
+                                      title={`Eliminar ítem ${item.codigo} (requiere contraseña de supervisor)`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span className="sr-only">Eliminar Ítem</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                              </div>
+
+                              {/* SUB-BANDA UNIFICADA DE CANCELACIÓN / REAGENDAMIENTOS / SEMÁFORO ROJO */}
+                              {hasSubRow && (
+                                <div className={`px-5 py-3 border-t border-slate-200/70 ${
+                                  isCancelled
+                                    ? 'bg-slate-100/70'
+                                    : isRedAlert
+                                      ? 'bg-rose-50/60'
+                                      : 'bg-purple-50/35'
+                                }`}>
+                                  {isCancelled ? (
+                                    <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <Ban className="w-4 h-4 text-slate-600 shrink-0" />
+                                        <div className="min-w-0">
+                                          <span className="text-[11px] font-bold text-slate-800">
+                                            Ítem cancelado por supervisor · {item.fechaCancelacion || 'Registrada'}
+                                          </span>
+                                          <p className="text-xs text-slate-600 mt-0.5">
+                                            <strong>Motivo:</strong> {item.motivoCancelacion || 'Cancelación autorizada por supervisor'}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                                        Excluido de contadores y semáforos
+                                      </span>
                                     </div>
-                                  </td>
-
-                                </tr>
-
-                                {/* FILA UNIFICADA DE CANCELACIÓN / REAGENDAMIENTOS / SEMÁFORO ROJO */}
-                                {hasSubRow && (
-                                  <tr className={`${
-                                    isCancelled
-                                      ? 'bg-slate-100/80 border-l-4 border-l-slate-400'
-                                      : isRedAlert
-                                        ? 'bg-rose-50/70 border-l-4 border-l-rose-500'
-                                        : hasRecordedAction
-                                          ? 'bg-gradient-to-r from-purple-50/70 via-slate-50/80 to-indigo-50/40 border-l-4 border-l-purple-500'
-                                          : 'bg-rose-50/60 border-l-4 border-l-rose-500'
-                                  }`}>
-                                    <td colSpan={8} className="px-4 py-3 border-t border-slate-200/70">
-                                      {isCancelled ? (
-                                        <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
-                                          <div className="flex items-center gap-2.5 min-w-0">
-                                            <div className="w-7 h-7 rounded-lg bg-slate-200 border border-slate-300 flex items-center justify-center shrink-0">
-                                              <Ban className="w-4 h-4 text-slate-700" />
-                                            </div>
-                                            <div className="min-w-0">
-                                              <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-800">
-                                                  ITEM CANCELADO (AUTORIZADO POR SUPERVISOR)
-                                                </span>
-                                                <span className="text-[10px] font-mono font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-300">
-                                                  Fecha Cancelación: {item.fechaCancelacion || 'Registrada'}
-                                                </span>
-                                              </div>
-                                              <p className="text-xs font-medium text-slate-700 mt-0.5">
-                                                <strong>Motivo:</strong> {item.motivoCancelacion || 'Cancelación autorizada por supervisor'}
-                                              </p>
-                                            </div>
-                                          </div>
-                                          <span className="text-[10px] font-bold text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-300 shrink-0">
-                                            Excluido de contadores y semáforos
+                                  ) : hasRecordedAction ? (
+                                    <div className="space-y-2.5">
+                                      {/* Cabecera unificada */}
+                                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                                        <div className="flex items-center gap-2 flex-wrap text-xs">
+                                          <ClipboardCheck className={`w-4 h-4 shrink-0 ${
+                                            isRedAlert ? 'text-rose-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-purple-700'
+                                          }`} />
+                                          <span className={`font-bold ${
+                                            isRedAlert ? 'text-rose-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
+                                          }`}>
+                                            {semInfo.isReagendado2da
+                                              ? 'Historial de Reagendamientos (1ra y 2da vez)'
+                                              : 'Historial de Reagendamiento'}
+                                          </span>
+                                          <span className="text-slate-300" aria-hidden="true">·</span>
+                                          <span className="text-[11px] font-mono text-slate-500">
+                                            Ofrecida original: <span className="line-through font-semibold">{item.fechaOfrecida}</span>
                                           </span>
                                         </div>
-                                      ) : hasRecordedAction ? (
-                                        <div className="space-y-2.5">
-                                          {/* Cabecera unificada del historial de reagendamientos */}
-                                          <div className="flex items-center justify-between gap-3 flex-wrap">
-                                            <div className="flex items-center gap-2">
-                                              <div className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
-                                                isRedAlert ? 'bg-rose-100 border-rose-300' : semInfo.isReagendado2da ? 'bg-fuchsia-100 border-fuchsia-300' : 'bg-purple-100 border-purple-200'
-                                              }`}>
-                                                <ClipboardCheck className={`w-3.5 h-3.5 ${isRedAlert ? 'text-rose-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-purple-700'}`} />
-                                              </div>
-                                              <span className={`text-[10px] font-black uppercase tracking-wider ${
-                                                isRedAlert ? 'text-rose-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
-                                              }`}>
-                                                {isRedAlert
-                                                  ? (semInfo.isReagendado2da ? 'HISTORIAL DE REAGENDAMIENTO (2DA VEZ EN SEMÁFORO ROJO)' : 'HISTORIAL DE REAGENDAMIENTO (EN SEMÁFORO ROJO)')
-                                                  : (semInfo.isReagendado2da ? 'HISTORIAL UNIFICADO DE REAGENDAMIENTOS (1RA Y 2DA VEZ)' : 'HISTORIAL UNIFICADO DE REAGENDAMIENTO')}
-                                              </span>
-                                              <span className="text-[10px] font-mono text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                                                Fecha Ofrecida Orig.: <span className="line-through font-bold">{item.fechaOfrecida}</span>
-                                              </span>
-                                            </div>
 
-                                            <div className="flex items-center gap-2 shrink-0">
-                                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 shadow-2xs">
-                                                <Lock className="w-3 h-3 text-slate-500 shrink-0" />
-                                                <span>Solo Admin</span>
-                                              </span>
-                                              {onSaveItemAccionEjecutada && (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    const todayEc = getTodayEcuador();
-                                                    const defaultNextDate = item.nuevaFechaEntrega && item.nuevaFechaEntrega > todayEc
-                                                      ? item.nuevaFechaEntrega
-                                                      : getTomorrowEcuador();
-                                                    setAccionTarget({
-                                                      importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
-                                                      item,
-                                                      placa: importacion.placa,
-                                                      aseguradora: importacion.aseguradora,
-                                                      sellerName: importacion.sellerName,
-                                                      semLabel: semInfo.label,
-                                                      isEditMode: true,
-                                                    });
-                                                    setAccionText(item.accionEjecutada || '');
-                                                    setAccionNuevaFecha(defaultNextDate);
-                                                    const isEditingExisting2da = Boolean(item.segundaFechaReagendada || (item.reagendamientoCount ?? 0) >= 2);
-                                                    setAccionFotoCorreo(isEditingExisting2da ? (item.segundaAccionFotoCorreo || item.accionFotoCorreo || '') : '');
-                                                    setAccionFotoCorreoNombre(isEditingExisting2da ? (item.segundaAccionFotoCorreoNombre || item.accionFotoCorreoNombre || '') : '');
-                                                    setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
-                                                    setAccionAdminCode('');
-                                                    setAccionError('');
-                                                  }}
-                                                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                                    isRedAlert
-                                                      ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-xs'
-                                                      : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                                                  }`}
-                                                  title="Registrar 2da fecha reagendada o editar con contraseña de administrador"
-                                                >
-                                                  <KeyRound className={`w-3.5 h-3.5 shrink-0 ${isRedAlert ? 'text-white' : 'text-amber-700'}`} />
-                                                  <span>
-                                                    {isRedAlert
-                                                      ? (semInfo.isReagendado2da ? 'Gestionar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')
-                                                      : (semInfo.isReagendado2da ? 'Editar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')}
-                                                  </span>
-                                                </button>
-                                              )}
-                                            </div>
-                                          </div>
-
-                                          {/* Tarjetas cronológicas cohesivas (Fecha + Acción + Responsable + Miniatura Foto juntas) */}
-                                          <div className={`grid gap-3 ${semInfo.isReagendado2da ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                                            {/* Tarjeta 1er Reagendamiento */}
-                                            <div className="bg-white rounded-xl border border-purple-200 p-3 flex items-start justify-between gap-3">
-                                              <div className="min-w-0 flex-1 space-y-1">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-purple-50 text-purple-900 border border-purple-200 font-mono">
-                                                    <Calendar className="w-3 h-3 text-purple-600 shrink-0" />
-                                                    <span>1er Reagendamiento: {firstDate}</span>
-                                                  </span>
-                                                  {!semInfo.isReagendado2da && (
-                                                    <span className={`text-[10px] font-bold ${isRedAlert ? 'text-rose-700' : 'text-purple-700'}`}>
-                                                      {isRedAlert ? '🔴 Vencida' : 'Base activa'}
-                                                    </span>
-                                                  )}
-                                                  {(firstActor || firstAt) && (
-                                                    <span className="text-[10px] text-slate-500 font-medium">
-                                                      {firstActor || ''}
-                                                      {firstActor && firstAt ? ' • ' : ''}
-                                                      {formatDateTimeEcuador(firstAt)}
-                                                    </span>
-                                                  )}
-                                                </div>
-                                                {firstAction && (
-                                                  <p className="text-xs font-medium text-slate-800 leading-snug">{firstAction}</p>
-                                                )}
-                                              </div>
-
-                                              {firstPhoto && (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => openPhotoPreview({
-                                                    src: firstPhoto,
-                                                    title: `1er Reagendamiento (${firstDate || 'Histórico'}) — ${importacion.placa} (${item.codigo})`,
-                                                    subtitle: firstPhotoName || 'Evidencia fotográfica del correo al seguro'
-                                                  })}
-                                                  className="shrink-0 flex items-center gap-2 p-1.5 rounded-xl bg-indigo-50/70 hover:bg-indigo-100/80 border border-indigo-200 transition-colors cursor-pointer group"
-                                                  title="Ampliar fotografía del correo"
-                                                >
-                                                  <img
-                                                    src={firstPhoto}
-                                                    alt="Correo 1er reagendamiento"
-                                                    className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white"
-                                                  />
-                                                  <div className="text-left pr-1">
-                                                    <span className="text-[10px] font-bold text-indigo-900 flex items-center gap-1">
-                                                      <ZoomIn className="w-3 h-3 text-indigo-600" />
-                                                      <span>Ver foto 1er</span>
-                                                    </span>
-                                                    <span className="text-[9px] text-slate-500 block max-w-[110px] truncate">
-                                                      {firstPhotoName || 'Correo al seguro'}
-                                                    </span>
-                                                  </div>
-                                                </button>
-                                              )}
-                                            </div>
-
-                                            {/* Tarjeta 2do Reagendamiento */}
-                                            {semInfo.isReagendado2da && (
-                                              <div className={`bg-white rounded-xl border p-3 flex items-start justify-between gap-3 ${
-                                                isRedAlert ? 'border-rose-300' : 'border-fuchsia-300'
-                                              }`}>
-                                                <div className="min-w-0 flex-1 space-y-1">
-                                                  <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-md border font-mono ${
-                                                      isRedAlert
-                                                        ? 'bg-rose-50 text-rose-900 border-rose-300'
-                                                        : 'bg-fuchsia-50 text-fuchsia-950 border-fuchsia-300'
-                                                    }`}>
-                                                      <Calendar className="w-3 h-3 shrink-0" />
-                                                      <span>2do Reagendamiento: {secondDate}</span>
-                                                    </span>
-                                                    <span className={`text-[10px] font-bold ${isRedAlert ? 'text-rose-700' : 'text-fuchsia-700'}`}>
-                                                      {isRedAlert ? '🔴 Vencida' : 'Base activa'}
-                                                    </span>
-                                                    {(secondActor || secondAt) && (
-                                                      <span className="text-[10px] text-slate-500 font-medium">
-                                                        {secondActor || ''}
-                                                        {secondActor && secondAt ? ' • ' : ''}
-                                                        {formatDateTimeEcuador(secondAt)}
-                                                      </span>
-                                                    )}
-                                                  </div>
-                                                  {secondAction && (
-                                                    <p className="text-xs font-medium text-slate-800 leading-snug">{secondAction}</p>
-                                                  )}
-                                                </div>
-
-                                                {secondPhoto && (
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => openPhotoPreview({
-                                                      src: secondPhoto,
-                                                      title: `2do Reagendamiento (${secondDate || ''}) — ${importacion.placa} (${item.codigo})`,
-                                                      subtitle: secondPhotoName || 'Evidencia fotográfica del 2do correo al seguro'
-                                                    })}
-                                                    className="shrink-0 flex items-center gap-2 p-1.5 rounded-xl bg-fuchsia-50/70 hover:bg-fuchsia-100/80 border border-fuchsia-200 transition-colors cursor-pointer group"
-                                                    title="Ampliar fotografía del 2do correo"
-                                                  >
-                                                    <img
-                                                      src={secondPhoto}
-                                                      alt="Correo 2do reagendamiento"
-                                                      className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white"
-                                                    />
-                                                    <div className="text-left pr-1">
-                                                      <span className="text-[10px] font-bold text-fuchsia-950 flex items-center gap-1">
-                                                        <ZoomIn className="w-3 h-3 text-fuchsia-600" />
-                                                        <span>Ver foto 2do</span>
-                                                      </span>
-                                                      <span className="text-[9px] text-slate-500 block max-w-[110px] truncate">
-                                                        {secondPhotoName || 'Correo al seguro'}
-                                                      </span>
-                                                    </div>
-                                                  </button>
-                                                )}
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                                          <div className="flex items-center gap-2 text-rose-900 text-xs font-semibold">
-                                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                                            <span>
-                                              {semInfo.nivel === 'rojo_vencido' ? (
-                                                <>
-                                                  <strong>Semáforo Rojo vencido (no gestionado el mismo día):</strong> Requiere <strong>clave de administrador</strong> junto con la <strong>ACCIÓN EJECUTADA</strong>, <strong>NUEVA FECHA</strong> y <strong>FOTO DEL CORREO</strong>.
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <strong>Semáforo Rojo activo:</strong> Registra obligatoriamente la <strong>ACCIÓN EJECUTADA</strong>, la <strong>NUEVA FECHA</strong> y la <strong>FOTO DEL CORREO</strong> al seguro.
-                                                </>
-                                              )}
-                                            </span>
-                                          </div>
-                                          {canRegisterAccion && (
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                                            <Lock className="w-3 h-3 shrink-0" />
+                                            <span>Solo Admin</span>
+                                          </span>
+                                          {onSaveItemAccionEjecutada && (
                                             <button
                                               type="button"
-                                              onClick={() => {
-                                                const alreadyHasPartial = Boolean(item.accionEjecutada || item.nuevaFechaEntrega || item.accionFotoCorreo);
-                                                setAccionTarget({
-                                                  importacionId: (item as ConsolidatedRepuestoItem)._sourceImportacionId || importacion.id,
-                                                  item,
-                                                  placa: importacion.placa,
-                                                  aseguradora: importacion.aseguradora,
-                                                  sellerName: importacion.sellerName,
-                                                  semLabel: semInfo.label,
-                                                  isEditMode: alreadyHasPartial,
-                                                });
-                                                setAccionText(item.accionEjecutada || '');
-                                                setAccionNuevaFecha(item.nuevaFechaEntrega || getTomorrowEcuador());
-                                                setAccionFotoCorreo(item.accionFotoCorreo || '');
-                                                setAccionFotoCorreoNombre(item.accionFotoCorreoNombre || '');
-                                                setAccionAdvisorName(item.accionEjecutadaPor || importacion.sellerName || '');
-                                                setAccionAdminCode('');
-                                                setAccionError('');
-                                              }}
-                                              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-95"
+                                              onClick={openRescheduleEditDesktop}
+                                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                                                isRedAlert
+                                                  ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-xs'
+                                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                              }`}
+                                              title="Registrar 2da fecha reagendada o editar con contraseña de administrador"
                                             >
-                                              {semInfo.nivel === 'rojo_vencido' ? (
-                                                <KeyRound className="w-3.5 h-3.5" />
-                                              ) : (
-                                                <ClipboardCheck className="w-3.5 h-3.5" />
-                                              )}
+                                              <KeyRound className={`w-3.5 h-3.5 shrink-0 ${isRedAlert ? 'text-white' : 'text-amber-700'}`} />
                                               <span>
-                                                {semInfo.nivel === 'rojo_vencido'
-                                                  ? 'Registrar Acción (Admin)'
-                                                  : 'Registrar Acción y Nueva Fecha'}
+                                                {isRedAlert
+                                                  ? (semInfo.isReagendado2da ? 'Gestionar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')
+                                                  : (semInfo.isReagendado2da ? 'Editar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')}
                                               </span>
                                             </button>
                                           )}
                                         </div>
+                                      </div>
+
+                                      {/* Tarjetas cronológicas cohesivas (1 columna hasta xl si hay 2da reag., 2 en xl+) */}
+                                      <div className={`grid gap-3 ${semInfo.isReagendado2da ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>
+                                        {/* Tarjeta 1er Reagendamiento */}
+                                        <div className="bg-white rounded-xl border border-purple-200/80 p-3 flex items-center justify-between gap-3 min-w-0">
+                                          <div className="min-w-0 flex-1 space-y-1">
+                                            <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                                              <span className="inline-flex items-center gap-1 font-mono font-bold text-purple-900">
+                                                <Calendar className="w-3 h-3 text-purple-600 shrink-0" />
+                                                <span>1er Reag.: {firstDate}</span>
+                                              </span>
+                                              {!semInfo.isReagendado2da && (
+                                                <>
+                                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                                  <span className={`font-bold ${isRedAlert ? 'text-rose-700' : 'text-purple-700'}`}>
+                                                    {isRedAlert ? 'Vencida' : 'Base activa'}
+                                                  </span>
+                                                </>
+                                              )}
+                                              {(firstActor || firstAt) && (
+                                                <>
+                                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                                  <span className="text-slate-500 font-medium">
+                                                    {firstActor || ''}
+                                                    {firstActor && firstAt ? ' · ' : ''}
+                                                    {formatDateTimeEcuador(firstAt)}
+                                                  </span>
+                                                </>
+                                              )}
+                                            </div>
+                                            {firstAction && (
+                                              <p className="text-xs font-medium text-slate-800 leading-snug break-words">{firstAction}</p>
+                                            )}
+                                          </div>
+
+                                          {firstPhoto && (
+                                            <button
+                                              type="button"
+                                              onClick={() => openPhotoPreview({
+                                                src: firstPhoto,
+                                                title: `1er Reagendamiento (${firstDate || 'Histórico'}) — ${importacion.placa} (${item.codigo})`,
+                                                subtitle: firstPhotoName || 'Evidencia fotográfica del correo al seguro'
+                                              })}
+                                              className="shrink-0 flex items-center gap-2 p-1.5 rounded-xl bg-indigo-50/70 hover:bg-indigo-100/80 border border-indigo-200 transition-colors cursor-pointer"
+                                              title="Ampliar fotografía del correo"
+                                            >
+                                              <img
+                                                src={firstPhoto}
+                                                alt="Correo 1er reagendamiento"
+                                                className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                                              />
+                                              <div className="text-left pr-1">
+                                                <span className="text-[11px] font-bold text-indigo-900 flex items-center gap-1 whitespace-nowrap">
+                                                  <ZoomIn className="w-3 h-3 text-indigo-600 shrink-0" />
+                                                  <span>Ver foto</span>
+                                                </span>
+                                                <span className="text-[10px] text-slate-500 block max-w-[95px] truncate">
+                                                  {firstPhotoName || 'Correo seguro'}
+                                                </span>
+                                              </div>
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        {/* Tarjeta 2do Reagendamiento */}
+                                        {semInfo.isReagendado2da && (
+                                          <div className={`bg-white rounded-xl border p-3 flex items-center justify-between gap-3 min-w-0 ${
+                                            isRedAlert ? 'border-rose-300' : 'border-fuchsia-300'
+                                          }`}>
+                                            <div className="min-w-0 flex-1 space-y-1">
+                                              <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                                                <span className={`inline-flex items-center gap-1 font-mono font-bold ${
+                                                  isRedAlert ? 'text-rose-900' : 'text-fuchsia-950'
+                                                }`}>
+                                                  <Calendar className="w-3 h-3 shrink-0" />
+                                                  <span>2do Reag.: {secondDate}</span>
+                                                </span>
+                                                <span className="text-slate-300" aria-hidden="true">·</span>
+                                                <span className={`font-bold ${isRedAlert ? 'text-rose-700' : 'text-fuchsia-700'}`}>
+                                                  {isRedAlert ? 'Vencida' : 'Base activa'}
+                                                </span>
+                                                {(secondActor || secondAt) && (
+                                                  <>
+                                                    <span className="text-slate-300" aria-hidden="true">·</span>
+                                                    <span className="text-slate-500 font-medium">
+                                                      {secondActor || ''}
+                                                      {secondActor && secondAt ? ' · ' : ''}
+                                                      {formatDateTimeEcuador(secondAt)}
+                                                    </span>
+                                                  </>
+                                                )}
+                                              </div>
+                                              {secondAction && (
+                                                <p className="text-xs font-medium text-slate-800 leading-snug break-words">{secondAction}</p>
+                                              )}
+                                            </div>
+
+                                            {secondPhoto && (
+                                              <button
+                                                type="button"
+                                                onClick={() => openPhotoPreview({
+                                                  src: secondPhoto,
+                                                  title: `2do Reagendamiento (${secondDate || ''}) — ${importacion.placa} (${item.codigo})`,
+                                                  subtitle: secondPhotoName || 'Evidencia fotográfica del 2do correo al seguro'
+                                                })}
+                                                className="shrink-0 flex items-center gap-2 p-1.5 rounded-xl bg-fuchsia-50/70 hover:bg-fuchsia-100/80 border border-fuchsia-200 transition-colors cursor-pointer"
+                                                title="Ampliar fotografía del 2do correo"
+                                              >
+                                                <img
+                                                  src={secondPhoto}
+                                                  alt="Correo 2do reagendamiento"
+                                                  className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                                                />
+                                                <div className="text-left pr-1">
+                                                  <span className="text-[11px] font-bold text-fuchsia-950 flex items-center gap-1 whitespace-nowrap">
+                                                    <ZoomIn className="w-3 h-3 text-fuchsia-600 shrink-0" />
+                                                    <span>Ver foto</span>
+                                                  </span>
+                                                  <span className="text-[10px] text-slate-500 block max-w-[95px] truncate">
+                                                    {secondPhotoName || '2do correo'}
+                                                  </span>
+                                                </div>
+                                              </button>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                                      <div className="flex items-center gap-2 text-rose-900 text-xs font-semibold">
+                                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                        <span>
+                                          {semInfo.nivel === 'rojo_vencido' ? (
+                                            <>
+                                              <strong>Semáforo Rojo vencido (no gestionado el mismo día):</strong> Requiere <strong>clave de administrador</strong> junto con la <strong>ACCIÓN EJECUTADA</strong>, <strong>NUEVA FECHA</strong> y <strong>FOTO DEL CORREO</strong>.
+                                            </>
+                                          ) : (
+                                            <>
+                                              <strong>Semáforo Rojo activo:</strong> Registra obligatoriamente la <strong>ACCIÓN EJECUTADA</strong>, la <strong>NUEVA FECHA</strong> y la <strong>FOTO DEL CORREO</strong> al seguro.
+                                            </>
+                                          )}
+                                        </span>
+                                      </div>
+                                      {canRegisterAccion && (
+                                        <button
+                                          type="button"
+                                          onClick={openRescheduleCreateDesktop}
+                                          className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-95 shrink-0"
+                                        >
+                                          {semInfo.nivel === 'rojo_vencido' ? (
+                                            <KeyRound className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ClipboardCheck className="w-3.5 h-3.5" />
+                                          )}
+                                          <span>
+                                            {semInfo.nivel === 'rojo_vencido'
+                                              ? 'Registrar Acción (Admin)'
+                                              : 'Registrar Acción y Nueva Fecha'}
+                                          </span>
+                                        </button>
                                       )}
-                                    </td>
-                                  </tr>
-                                )}
-                              </React.Fragment>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </>
                 )}
@@ -3338,7 +3313,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Registrar ORDEN de Importación
                   </h3>
-                  <p className="text-2xs text-cyan-200/80 truncate">
+                  <p className="text-[11px] text-cyan-200/80 truncate">
                     Formulario oficial: Asesor, Aseguradora (CRM) y PLACA con repuestos
                   </p>
                 </div>
@@ -3358,7 +3333,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
               {/* Aviso de Inmutabilidad y Entrega por Ítems */}
               <div className="bg-amber-50 p-3.5 border-b border-amber-200 flex items-start gap-2.5 text-amber-900 text-xs">
                 <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <p className="text-2xs text-amber-800 leading-relaxed">
+                <p className="text-[11px] text-amber-800 leading-relaxed">
                   <strong>Regla de negocio:</strong> Una vez guardados, los ítems y datos de la ORDEN <strong>NO SON EDITABLES</strong>. La fecha de entrega se registrará individualmente <strong>por cada ítem</strong> cuando llegue el repuesto físico.
                 </p>
               </div>
@@ -3410,7 +3385,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between gap-2">
                       <span>2. Aseguradora / Cliente (CRM) *</span>
-                      <span className="text-3xs text-indigo-600 font-semibold shrink-0">{clients.length} Clientes oficiales</span>
+                      <span className="text-[10px] text-indigo-600 font-semibold shrink-0">{clients.length} Clientes oficiales</span>
                     </label>
                     <select
                       value={formClientId}
@@ -3474,7 +3449,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   </div>
 
                   {/* Mensaje de validación en tiempo real */}
-                  <div className="text-2xs flex items-center gap-1.5">
+                  <div className="text-[11px] flex items-center gap-1.5">
                     {formPlaca.length === 0 ? (
                       <span className="text-slate-400">
                         Digita los 7 caracteres alfanuméricos de la placa de la orden (sin espacios ni símbolos).
@@ -3493,7 +3468,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   </div>
 
                   {existingActiveForPlaca && (
-                    <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-2xs text-indigo-900 flex items-start gap-2">
+                    <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900 flex items-start gap-2">
                       <AlertCircle className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                       <span>
                         Ya existe una orden activa para la placa <strong>{formPlaca}</strong> ({existingActiveForPlaca.items?.length || 0} repuesto(s)). Al guardar, estos nuevos ítems se agregarán a esa misma orden sin duplicarla.
@@ -3530,7 +3505,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           key={row.tempId} 
                           className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3 relative group"
                         >
-                          <div className="flex items-center justify-between text-2xs font-bold text-slate-500">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
                             <span className="font-bold text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
                               Ítem #{index + 1}
                             </span>
@@ -3538,7 +3513,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveRepuestoRow(row.tempId)}
-                                className="min-h-[32px] px-2 text-rose-600 hover:text-rose-800 flex items-center gap-0.5 cursor-pointer text-2xs"
+                                className="min-h-[32px] px-2 text-rose-600 hover:text-rose-800 flex items-center gap-0.5 cursor-pointer text-[11px]"
                               >
                                 <Trash2 className="w-3 h-3" />
                                 <span>Quitar fila</span>
@@ -3549,7 +3524,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {/* CÓDIGO */}
                             <div>
-                              <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              <label className="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">
                                 CÓDIGO *
                               </label>
                               <input
@@ -3564,7 +3539,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
 
                             {/* DESCRIPCIÓN */}
                             <div>
-                              <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              <label className="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">
                                 DESCRIPCIÓN *
                               </label>
                               <input
@@ -3581,7 +3556,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                             {/* FECHA OFRECIDA */}
                             <div>
-                              <label className="block text-3xs uppercase font-bold text-slate-600 mb-0.5">
+                              <label className="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">
                                 FECHA OFRECIDA *
                               </label>
                               <input
@@ -3594,7 +3569,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                             </div>
 
                             {/* NOTA INFORMATIVA: LA ENTREGA SE REGISTRA POR ÍTEM POSTERIORMENTE */}
-                            <div className="p-2 bg-amber-50/80 rounded-lg border border-amber-200/70 text-2xs text-amber-800 flex items-center gap-1.5">
+                            <div className="p-2 bg-amber-50/80 rounded-lg border border-amber-200/70 text-[11px] text-amber-800 flex items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               <span>
                                 Estado: <strong>Pendiente</strong>. La entrega se registrará por ítem al recibirlo.
@@ -3654,7 +3629,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Registrar Entrega de Ítem / Repuesto
                   </h3>
-                  <p className="text-2xs text-emerald-200/80 truncate">
+                  <p className="text-[11px] text-emerald-200/80 truncate">
                     Registro individual de entrega para este repuesto específico
                   </p>
                 </div>
@@ -3689,8 +3664,8 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <p className="font-mono font-bold text-slate-900 text-xs">
                     Código: {deliveryTarget.item.codigo}
                   </p>
-                  <p className="text-slate-700 text-2xs leading-relaxed">{deliveryTarget.item.descripcion}</p>
-                  <div className="text-2xs text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
+                  <p className="text-slate-700 text-[11px] leading-relaxed">{deliveryTarget.item.descripcion}</p>
+                  <div className="text-[11px] text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
                     {deliveryTarget.item.nuevaFechaEntrega ? (
                       <>
                         <span>
@@ -3706,7 +3681,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   </div>
                 </div>
 
-                <p className="text-3xs text-slate-500 italic">
+                <p className="text-[10px] text-slate-500 italic">
                   * Este registro aplicará exclusivamente a este repuesto. Los demás ítems de la placa continuarán pendientes hasta su entrega individual.
                 </p>
               </div>
@@ -3733,7 +3708,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     className="w-full min-h-[42px] px-3 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white"
                     required
                   />
-                  <p className="text-3xs text-emerald-700 font-medium mt-1">
+                  <p className="text-[10px] text-emerald-700 font-medium mt-1">
                     Regla de validación: La fecha de entrega no puede ser anterior al día de hoy ({getTodayEcuador()}).
                   </p>
                 </div>
@@ -3817,7 +3792,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Cancelar Ítem (Solo Supervisor)
                   </h3>
-                  <p className="text-2xs text-slate-300 truncate">
+                  <p className="text-[11px] text-slate-300 truncate">
                     El ítem saldrá de los semáforos; la orden permanecerá intacta
                   </p>
                 </div>
@@ -3852,14 +3827,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <p className="font-mono font-bold text-slate-900 text-xs">
                     Código: {cancelTarget.item.codigo}
                   </p>
-                  <p className="text-slate-700 text-2xs leading-relaxed">{cancelTarget.item.descripcion}</p>
-                  <div className="text-2xs text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
+                  <p className="text-slate-700 text-[11px] leading-relaxed">{cancelTarget.item.descripcion}</p>
+                  <div className="text-[11px] text-slate-600 pt-1 flex items-center justify-between flex-wrap gap-2 border-t border-slate-100">
                     <span>Fecha Ofrecida: <strong className="font-mono">{cancelTarget.item.fechaOfrecida}</strong></span>
                     <span>Cancelación: <strong className="font-mono text-slate-900">{getTodayEcuador()}</strong></span>
                   </div>
                 </div>
 
-                <p className="text-3xs text-slate-500">
+                <p className="text-[10px] text-slate-500">
                   * Solo se cancelará este repuesto. Quedará registrada la fecha de cancelación ({getTodayEcuador()}) en el contador aparte de cancelados.
                 </p>
               </div>
@@ -3958,7 +3933,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Eliminar Ítem Individual (Solo Supervisor)
                   </h3>
-                  <p className="text-2xs text-rose-200/80 truncate">
+                  <p className="text-[11px] text-rose-200/80 truncate">
                     Solo el supervisor autorizado puede eliminar este repuesto
                   </p>
                 </div>
@@ -3983,14 +3958,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     <span className="font-mono font-black text-rose-950">
                       ORDEN Placa: {itemToDeleteSingle.placa}
                     </span>
-                    <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-2xs">
+                    <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-[11px]">
                       {itemToDeleteSingle.aseguradora}
                     </span>
                   </div>
                   <p className="font-mono font-bold text-slate-900">
                     Código: {itemToDeleteSingle.item.codigo}
                   </p>
-                  <p className="text-2xs text-slate-700 leading-relaxed">
+                  <p className="text-[11px] text-slate-700 leading-relaxed">
                     {itemToDeleteSingle.item.descripcion}
                   </p>
                   {itemToDeleteSingle.isLastItem && (
@@ -4066,7 +4041,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Modificar Vendedor y Empresa
                   </h3>
-                  <p className="text-2xs text-indigo-200/85 truncate">
+                  <p className="text-[11px] text-indigo-200/85 truncate">
                     Cambio autorizado únicamente con clave de supervisor
                   </p>
                 </div>
@@ -4201,7 +4176,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                   <h3 className="text-sm font-bold tracking-tight text-white truncate">
                     Eliminación Protegida de ORDEN
                   </h3>
-                  <p className="text-2xs text-rose-200/80 truncate">
+                  <p className="text-[11px] text-rose-200/80 truncate">
                     Solo el administrador autorizado puede eliminar esta ORDEN
                   </p>
                 </div>
@@ -4225,14 +4200,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     <span className="font-mono font-black text-rose-950 text-sm">
                       ORDEN Placa: {itemToDelete.placa || 'N/A'}
                     </span>
-                    <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-2xs">
+                    <span className="font-semibold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded text-[11px]">
                       {itemToDelete.aseguradora}
                     </span>
                   </div>
-                  <p className="text-2xs text-slate-600">
+                  <p className="text-[11px] text-slate-600">
                     Asesor: <strong>{itemToDelete.sellerName}</strong> ({itemToDelete.dealerCompany})
                   </p>
-                  <p className="text-3xs text-slate-500">
+                  <p className="text-[10px] text-slate-500">
                     Contiene {(itemToDelete.items && itemToDelete.items.length) || 1} repuesto(s)
                   </p>
                 </div>
@@ -4248,7 +4223,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
                     <span>Código de Administrador *</span>
-                    <span className="text-3xs text-slate-400">Clave de seguridad</span>
+                    <span className="text-[10px] text-slate-400">Clave de seguridad</span>
                   </label>
                   <input
                     type="password"
@@ -4261,7 +4236,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     required
                     autoFocus
                   />
-                  <p className="text-3xs text-slate-500 mt-1">
+                  <p className="text-[10px] text-slate-500 mt-1">
                     Ingresa la contraseña de administrador para autorizar el borrado permanente de esta ORDEN.
                   </p>
                 </div>
@@ -4330,7 +4305,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           ? 'Reagendamiento Fuera de Fecha (Solo Admin)'
                           : 'Registrar ACCIÓN EJECUTADA y Nueva Fecha'}
                     </h3>
-                    <p className="text-2xs text-rose-200/90 truncate">
+                    <p className="text-[11px] text-rose-200/90 truncate">
                       {hasExistingReschedule
                         ? 'Se conservará la 1ra fecha reagendada y se registrará la 2da'
                         : isOverdueNotManagedSameDay
@@ -4354,7 +4329,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                 {/* Aviso de Regla de Bloqueo / Admin */}
                 <div className="bg-amber-50 p-3.5 border-b border-amber-200 flex items-start gap-2.5 text-amber-900 text-xs">
                   <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-2xs text-amber-900 leading-relaxed">
+                  <p className="text-[11px] text-amber-900 leading-relaxed">
                     {hasExistingReschedule ? (
                       <>
                         <strong>2do Reagendamiento (Solo Admin):</strong> Las órdenes reagendadas requieren <strong>contraseña de administrador</strong>. La <strong>1ra Fecha Reagendada</strong> quedará guardada como histórico y la fecha ingresada aquí se registrará como <strong>2da Fecha Reagendada</strong>.
@@ -4391,8 +4366,8 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     <p className="font-mono font-bold text-slate-900 text-xs">
                       Código: {accionTarget.item.codigo}
                     </p>
-                    <p className="text-slate-700 text-2xs leading-relaxed break-words">{accionTarget.item.descripcion}</p>
-                    <div className="text-2xs text-slate-600 pt-1.5 grid grid-cols-2 gap-1.5 border-t border-slate-100">
+                    <p className="text-slate-700 text-[11px] leading-relaxed break-words">{accionTarget.item.descripcion}</p>
+                    <div className="text-[11px] text-slate-600 pt-1.5 grid grid-cols-2 gap-1.5 border-t border-slate-100">
                       <span>Orig.: <strong className="font-mono text-rose-800">{accionTarget.item.fechaOfrecida}</strong></span>
                       <span>Hoy: <strong className="font-mono text-slate-900">{getTodayEcuador()}</strong></span>
                       {(accionTarget.item.primeraFechaReagendada || accionTarget.item.nuevaFechaEntrega) && (
@@ -4491,14 +4466,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                       const newDiff = getDiffDaysFromToday(accionNuevaFecha);
                       if (newDiff <= 0) {
                         return (
-                          <div className="text-2xs text-rose-700 font-bold flex items-center gap-1.5">
+                          <div className="text-[11px] text-rose-700 font-bold flex items-center gap-1.5">
                             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                             <span>Selecciona una fecha posterior a hoy ({getTodayEcuador()}) para reagendar.</span>
                           </div>
                         );
                       }
                       return (
-                        <div className="text-2xs text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg font-bold flex items-start gap-1.5">
+                        <div className="text-[11px] text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg font-bold flex items-start gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0 mt-1"></span>
                           <span>Pasará a Semáforo 🟣 Reagendada ({newDiff} día{newDiff > 1 ? 's' : ''} hasta nueva fecha). No podrá reagendarse de nuevo sin clave de administrador.</span>
                         </div>
