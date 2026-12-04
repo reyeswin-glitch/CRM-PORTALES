@@ -113,6 +113,8 @@ export function getWorkingDaysInMonth(monthStr: string): number {
   }
 }
 
+const PURGED_HISTORICAL_MONTHS = new Set<string>(['2026-08', '2026-09']);
+
 /**
  * Returns a sorted unique list of YYYY-MM strings present in logs and recent months
  */
@@ -120,14 +122,20 @@ export function getAvailableMonthsList(logs: { date: string }[], currentMonth: s
   const monthSet = new Set<string>();
   if (currentMonth) {
     monthSet.add(currentMonth);
-    monthSet.add(getOffsetMonthString(currentMonth, -1));
-    monthSet.add(getOffsetMonthString(currentMonth, -2));
-    monthSet.add(getOffsetMonthString(currentMonth, -3));
+    [-1, -2, -3].forEach((offset) => {
+      const m = getOffsetMonthString(currentMonth, offset);
+      if (!PURGED_HISTORICAL_MONTHS.has(m)) {
+        monthSet.add(m);
+      }
+    });
   }
 
   logs.forEach((l) => {
     if (l.date && l.date.length >= 7) {
-      monthSet.add(l.date.substring(0, 7));
+      const m = l.date.substring(0, 7);
+      if (!PURGED_HISTORICAL_MONTHS.has(m)) {
+        monthSet.add(m);
+      }
     }
   });
 
