@@ -161,6 +161,19 @@ function normalizeImportacionReagendamientos(imp: ImportacionItem): {
   };
 }
 
+function isPurgedHistoricalMonth(dateStr?: string): boolean {
+  return typeof dateStr === 'string' && (dateStr.startsWith('2026-08') || dateStr.startsWith('2026-09'));
+}
+
+function isPurgedHistoricalLog(entry: { id?: string; date?: string } | null | undefined): boolean {
+  if (!entry) return false;
+  if (isPurgedHistoricalMonth(entry.date)) return true;
+  if (typeof entry.id === 'string' && (entry.id.startsWith('log-hist-ago-') || entry.id.startsWith('log-hist-sep-'))) {
+    return true;
+  }
+  return false;
+}
+
 export default function App() {
   // Load state with localStorage persistence or fallback to rich initial data
   const [sellers, setSellers] = useState<Seller[]>(() => {
@@ -203,6 +216,13 @@ export default function App() {
             name: c?.name || c?.company || 'Cliente',
             company: c?.company || c?.name || 'Cliente',
             photo: resolveClientPhoto(c),
+            ...(Array.isArray(c?.purchaseHistory)
+              ? {
+                  purchaseHistory: c.purchaseHistory.filter(
+                    (p: any) => !isPurgedHistoricalMonth(p?.date)
+                  ),
+                }
+              : {}),
           }));
         }
       }
@@ -223,19 +243,19 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const cleanParsed = parsed.filter(
-            (p: any) => p && !SYNTHETIC_DEMO_LOG_IDS.has(p.id) && !deletedIds.has(p.id)
+            (p: any) => p && !SYNTHETIC_DEMO_LOG_IDS.has(p.id) && !deletedIds.has(p.id) && !isPurgedHistoricalLog(p)
           );
           if (cleanParsed.length > 0 || alreadySeeded) {
             if (alreadySeeded) return cleanParsed;
             const existingIds = new Set(cleanParsed.map((p: any) => p.id));
             const missingHist = INITIAL_PRODUCTION_LOGS.filter(
-              (h) => !existingIds.has(h.id) && !SYNTHETIC_DEMO_LOG_IDS.has(h.id) && !deletedIds.has(h.id)
+              (h) => !existingIds.has(h.id) && !SYNTHETIC_DEMO_LOG_IDS.has(h.id) && !deletedIds.has(h.id) && !isPurgedHistoricalLog(h)
             );
             return [...cleanParsed, ...missingHist];
           }
         }
       }
-      return INITIAL_PRODUCTION_LOGS.filter((h) => !deletedIds.has(h.id));
+      return INITIAL_PRODUCTION_LOGS.filter((h) => !deletedIds.has(h.id) && !isPurgedHistoricalLog(h));
     } catch {
       return INITIAL_PRODUCTION_LOGS;
     }
@@ -450,8 +470,15 @@ export default function App() {
           }
           const cloudLogs: DailyProductionLog[] = [];
           snapshot.forEach((docSnap) => {
+            const rawLog = docSnap.data() as DailyProductionLog;
+            if (isPurgedHistoricalLog({ id: docSnap.id, date: rawLog?.date })) {
+              deleteDoc(doc(db, 'logs', docSnap.id)).catch((err) =>
+                handleFirestoreError(err, OperationType.DELETE, `logs/${docSnap.id}`)
+              );
+              return;
+            }
             if (!SYNTHETIC_DEMO_LOG_IDS.has(docSnap.id)) {
-              cloudLogs.push(docSnap.data() as DailyProductionLog);
+              cloudLogs.push(rawLog);
             }
           });
           // Sort by registeredAt or date+time descending
@@ -491,13 +518,31 @@ export default function App() {
           snapshot.forEach((docSnap) => {
             const rawData = docSnap.data() as Client;
             const photoUrl = resolveClientPhoto(rawData);
+            const hasPurgedHistoricalPurchase =
+              Array.isArray(rawData.purchaseHistory) &&
+              rawData.purchaseHistory.some((p) => isPurgedHistoricalMonth(p?.date));
+            const cleanedPurchaseHistory = hasPurgedHistoricalPurchase
+              ? rawData.purchaseHistory!.filter((p) => !isPurgedHistoricalMonth(p?.date))
+              : rawData.purchaseHistory;
+
             const migratedClient: Client = {
               ...rawData,
               name: rawData.name || rawData.company || 'Cliente',
               company: rawData.company || rawData.name || 'Cliente',
               photo: photoUrl,
+              ...(cleanedPurchaseHistory !== undefined ? { purchaseHistory: cleanedPurchaseHistory } : {}),
             };
             cloudClients.push(migratedClient);
+
+            if (hasPurgedHistoricalPurchase && cleanedPurchaseHistory) {
+              setDoc(
+                doc(db, 'clients', docSnap.id),
+                { purchaseHistory: cleanedPurchaseHistory },
+                { merge: true }
+              ).catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `clients/${docSnap.id}`)
+              );
+            }
           });
 
           // Sync any baseline client (e.g. cli-13 Seguros Equinoccial) if not yet in cloud
@@ -1636,6 +1681,8 @@ export default function App() {
                   sellers={sellers}
                   clients={clients}
                   logs={logs}
+                  selectedSellerId={selectedSellerId}
+                  onFilterSeller={setSelectedSellerId}
                   selectedCompany={selectedCompany}
                   selectedMonth={selectedMonth}
                   selectedDate={selectedDate}

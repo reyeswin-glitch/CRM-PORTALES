@@ -40,7 +40,7 @@ interface HeaderProps {
 
 const NAV_ITEMS: { id: NavigationTab; label: string }[] = [
   { id: 'metrics', label: 'Métricas Individuales' },
-  { id: 'goals', label: 'Comparativa de Metas' },
+  { id: 'goals', label: 'Comparativa' },
   { id: 'weekly', label: 'Resumen Semanal' },
   { id: 'reports', label: 'Reportes' },
   { id: 'pipeline', label: 'Clientes (CRM)' },
