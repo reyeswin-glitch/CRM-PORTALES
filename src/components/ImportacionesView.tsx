@@ -1132,10 +1132,10 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
         return;
       }
     } else {
-      // Primer registro el mismo día: exclusivo cuando el semáforo rojo está encendido para el ítem (HOY)
+      // Primer registro: habilitado cuando el semáforo rojo o amarillo está encendido para el ítem
       const semCheck = getItemSemaforo(accionTarget.item);
-      if (semCheck.nivel !== 'rojo_hoy' && semCheck.nivel !== 'rojo_vencido') {
-        setAccionError('Esta actividad solo está habilitada cuando el semáforo rojo está encendido para el ítem.');
+      if (semCheck.nivel !== 'rojo_hoy' && semCheck.nivel !== 'rojo_vencido' && semCheck.nivel !== 'amarillo') {
+        setAccionError('Esta actividad solo está habilitada cuando el semáforo rojo o amarillo está encendido para el ítem.');
         return;
       }
     }
@@ -1152,7 +1152,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
     }
 
     if (accionNuevaFecha <= today) {
-      setAccionError(`La NUEVA FECHA DE ENTREGA debe ser posterior al día de hoy (${today}) para salir del semáforo rojo y reiniciar el conteo.`);
+      setAccionError(`La NUEVA FECHA DE ENTREGA debe ser posterior al día de hoy (${today}) para salir de la alerta del semáforo y reiniciar el conteo.`);
       return;
     }
 
@@ -2273,13 +2273,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                         const isDelivered = item.status === 'entregado';
                         const semInfo = getItemSemaforo(item);
                         const isRedAlert = !isDelivered && !isCancelled && semInfo.isRojo;
+                        const isYellowAlert = !isDelivered && !isCancelled && semInfo.nivel === 'amarillo';
                         const hasRecordedAction = !isCancelled && Boolean(item.accionEjecutada && item.nuevaFechaEntrega);
-                        const canRegisterAccion = isRedAlert && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
+                        const canRegisterAccion = (isRedAlert || isYellowAlert) && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
                         const effectiveDate = getEffectiveTargetDate(item);
                         const daysDiff = isDelivered 
                           ? (item.diasDiferencia !== undefined ? item.diasDiferencia : calculateDaysDifference(effectiveDate, item.fechaEntrega))
                           : null;
-                        const hasSubRow = isCancelled || hasRecordedAction || isRedAlert;
+                        const hasSubRow = isCancelled || hasRecordedAction || isRedAlert || isYellowAlert;
 
                         const firstDate = item.primeraFechaReagendada || item.nuevaFechaEntrega;
                         const firstAction = semInfo.isReagendado2da
@@ -2357,7 +2358,9 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                 ? 'bg-slate-50/90'
                                 : isRedAlert
                                   ? 'bg-rose-50/35'
-                                  : 'bg-white'
+                                  : isYellowAlert
+                                    ? 'bg-amber-50/35'
+                                    : 'bg-white'
                             }`}
                           >
                             {/* Código + Semáforo */}
@@ -2448,14 +2451,18 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                               </div>
                             </div>
 
-                            {/* BLOQUE UNIFICADO DE CANCELACIÓN / REAGENDAMIENTOS / ALERTA ROJA */}
+                            {/* BLOQUE UNIFICADO DE CANCELACIÓN / REAGENDAMIENTOS / ALERTA ROJA O AMARILLA */}
                             {hasSubRow && (
                               <div className={`rounded-xl border p-3 space-y-2.5 ${
                                 isCancelled
                                   ? 'bg-slate-100/90 border-slate-300'
                                   : isRedAlert
                                     ? 'bg-rose-50/80 border-rose-200'
-                                    : 'bg-gradient-to-br from-purple-50/80 via-white to-indigo-50/50 border-purple-200'
+                                    : isYellowAlert && !hasRecordedAction
+                                      ? 'bg-amber-50/85 border-amber-200'
+                                      : isYellowAlert
+                                        ? 'bg-gradient-to-br from-amber-50/70 via-white to-purple-50/60 border-amber-300'
+                                        : 'bg-gradient-to-br from-purple-50/80 via-white to-indigo-50/50 border-purple-200'
                               }`}>
                                 {isCancelled ? (
                                   <div className="space-y-1.5 text-xs">
@@ -2475,7 +2482,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                   <div className="space-y-2.5">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                       <span className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 ${
-                                        isRedAlert ? 'text-rose-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
+                                        isRedAlert ? 'text-rose-900' : isYellowAlert ? 'text-amber-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
                                       }`}>
                                         <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
                                         <span>
@@ -2497,8 +2504,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                           <span>1er Reag.: {firstDate}</span>
                                         </span>
                                         {!semInfo.isReagendado2da && (
-                                          <span className={`text-[10px] font-bold ${isRedAlert ? 'text-rose-700' : 'text-purple-700'}`}>
-                                            {isRedAlert ? '🔴 Vencida' : 'Base activa'}
+                                          <span className={`text-[10px] font-bold ${
+                                            isRedAlert ? 'text-rose-700' : isYellowAlert ? 'text-amber-700' : 'text-purple-700'
+                                          }`}>
+                                            {isRedAlert
+                                              ? '🔴 Vencida'
+                                              : isYellowAlert
+                                                ? `🟡 Alerta ${semInfo.remainingDays}d`
+                                                : 'Base activa'}
                                           </span>
                                         )}
                                       </div>
@@ -2547,19 +2560,27 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                     {/* Paso 2: 2do Reagendamiento consolidado */}
                                     {semInfo.isReagendado2da && (
                                       <div className={`bg-white rounded-xl border p-2.5 space-y-2 ${
-                                        isRedAlert ? 'border-rose-300' : 'border-fuchsia-300'
+                                        isRedAlert ? 'border-rose-300' : isYellowAlert ? 'border-amber-300' : 'border-fuchsia-300'
                                       }`}>
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
                                           <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
                                             isRedAlert
                                               ? 'text-rose-900 bg-rose-50 border-rose-300'
-                                              : 'text-fuchsia-950 bg-fuchsia-50 border-fuchsia-300'
+                                              : isYellowAlert
+                                                ? 'text-amber-950 bg-amber-50 border-amber-300'
+                                                : 'text-fuchsia-950 bg-fuchsia-50 border-fuchsia-300'
                                           }`}>
                                             <Calendar className="w-3 h-3 shrink-0" />
                                             <span>2do Reag.: {secondDate}</span>
                                           </span>
-                                          <span className={`text-[10px] font-bold ${isRedAlert ? 'text-rose-700' : 'text-fuchsia-700'}`}>
-                                            {isRedAlert ? '🔴 Vencida' : 'Base activa'}
+                                          <span className={`text-[10px] font-bold ${
+                                            isRedAlert ? 'text-rose-700' : isYellowAlert ? 'text-amber-700' : 'text-fuchsia-700'
+                                          }`}>
+                                            {isRedAlert
+                                              ? '🔴 Vencida'
+                                              : isYellowAlert
+                                                ? `🟡 Alerta ${semInfo.remainingDays}d`
+                                                : 'Base activa'}
                                           </span>
                                         </div>
 
@@ -2613,12 +2634,16 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                         className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                                           isRedAlert
                                             ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-xs'
-                                            : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'
+                                            : isYellowAlert
+                                              ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-600 shadow-xs'
+                                              : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'
                                         }`}
                                       >
-                                        <KeyRound className={`w-3.5 h-3.5 shrink-0 ${isRedAlert ? 'text-white' : 'text-amber-700'}`} />
+                                        <KeyRound className={`w-3.5 h-3.5 shrink-0 ${
+                                          isRedAlert ? 'text-white' : isYellowAlert ? 'text-slate-950' : 'text-amber-700'
+                                        }`} />
                                         <span>
-                                          {isRedAlert
+                                          {isRedAlert || isYellowAlert
                                             ? (semInfo.isReagendado2da ? 'Gestionar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')
                                             : (semInfo.isReagendado2da ? 'Editar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')}
                                         </span>
@@ -2627,19 +2652,29 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                   </div>
                                 ) : (
                                   <div className="space-y-2.5">
-                                    <div className="flex items-start gap-2 text-rose-900 text-xs font-semibold">
-                                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                    <div className={`flex items-start gap-2 text-xs font-semibold ${
+                                      isYellowAlert ? 'text-amber-950' : 'text-rose-900'
+                                    }`}>
+                                      <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                        isYellowAlert ? 'text-amber-600' : 'text-rose-600'
+                                      }`} />
                                       <span>
                                         {semInfo.nivel === 'rojo_vencido'
                                           ? 'Semáforo Rojo vencido (no gestionado el mismo día): requiere clave de administrador junto con acción, nueva fecha y foto del correo.'
-                                          : 'Semáforo Rojo activo: registra obligatoriamente la acción ejecutada, nueva fecha y fotografía del correo al seguro.'}
+                                          : isYellowAlert
+                                            ? `Semáforo Amarillo activo (${semInfo.remainingDays === 1 ? 'vence en 1 día' : `faltan ${semInfo.remainingDays} días`}): registra obligatoriamente la acción ejecutada, nueva fecha y fotografía del correo al seguro.`
+                                            : 'Semáforo Rojo activo: registra obligatoriamente la acción ejecutada, nueva fecha y fotografía del correo al seguro.'}
                                       </span>
                                     </div>
                                     {canRegisterAccion && (
                                       <button
                                         type="button"
                                         onClick={openRescheduleCreate}
-                                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-98"
+                                        className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-98 ${
+                                          isYellowAlert
+                                            ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600'
+                                            : 'bg-rose-600 hover:bg-rose-700 text-white'
+                                        }`}
                                       >
                                         {semInfo.nivel === 'rojo_vencido' ? (
                                           <KeyRound className="w-4 h-4 shrink-0" />
@@ -2760,13 +2795,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           const isDelivered = item.status === 'entregado';
                           const semInfo = getItemSemaforo(item);
                           const isRedAlert = !isDelivered && !isCancelled && semInfo.isRojo;
+                          const isYellowAlert = !isDelivered && !isCancelled && semInfo.nivel === 'amarillo';
                           const hasRecordedAction = !isCancelled && Boolean(item.accionEjecutada && item.nuevaFechaEntrega);
-                          const canRegisterAccion = isRedAlert && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
+                          const canRegisterAccion = (isRedAlert || isYellowAlert) && !hasRecordedAction && Boolean(onSaveItemAccionEjecutada);
                           const effectiveDate = getEffectiveTargetDate(item);
                           const daysDiff = isDelivered 
                             ? (item.diasDiferencia !== undefined ? item.diasDiferencia : calculateDaysDifference(effectiveDate, item.fechaEntrega))
                             : null;
-                          const hasSubRow = isCancelled || hasRecordedAction || isRedAlert;
+                          const hasSubRow = isCancelled || hasRecordedAction || isRedAlert || isYellowAlert;
 
                           const firstDate = item.primeraFechaReagendada || item.nuevaFechaEntrega;
                           const firstAction = semInfo.isReagendado2da
@@ -2844,7 +2880,9 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                   ? 'bg-slate-50/90 text-slate-500'
                                   : isRedAlert
                                     ? 'bg-rose-50/25'
-                                    : 'bg-white hover:bg-slate-50/50'
+                                    : isYellowAlert
+                                      ? 'bg-amber-50/25'
+                                      : 'bg-white hover:bg-slate-50/50'
                               }`}
                             >
                               {/* FILA PRINCIPAL COMPILADA */}
@@ -3045,14 +3083,18 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
 
                               </div>
 
-                              {/* SUB-BANDA UNIFICADA DE CANCELACIÓN / REAGENDAMIENTOS / SEMÁFORO ROJO */}
+                              {/* SUB-BANDA UNIFICADA DE CANCELACIÓN / REAGENDAMIENTOS / SEMÁFORO ROJO O AMARILLO */}
                               {hasSubRow && (
                                 <div className={`px-5 py-3 border-t border-slate-200/70 ${
                                   isCancelled
                                     ? 'bg-slate-100/70'
                                     : isRedAlert
                                       ? 'bg-rose-50/60'
-                                      : 'bg-purple-50/35'
+                                      : isYellowAlert && !hasRecordedAction
+                                        ? 'bg-amber-50/65'
+                                        : isYellowAlert
+                                          ? 'bg-amber-50/45'
+                                          : 'bg-purple-50/35'
                                 }`}>
                                   {isCancelled ? (
                                     <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
@@ -3077,10 +3119,10 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                       <div className="flex items-center justify-between gap-3 flex-wrap">
                                         <div className="flex items-center gap-2 flex-wrap text-xs">
                                           <ClipboardCheck className={`w-4 h-4 shrink-0 ${
-                                            isRedAlert ? 'text-rose-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-purple-700'
+                                            isRedAlert ? 'text-rose-700' : isYellowAlert ? 'text-amber-700' : semInfo.isReagendado2da ? 'text-fuchsia-700' : 'text-purple-700'
                                           }`} />
                                           <span className={`font-bold ${
-                                            isRedAlert ? 'text-rose-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
+                                            isRedAlert ? 'text-rose-900' : isYellowAlert ? 'text-amber-900' : semInfo.isReagendado2da ? 'text-fuchsia-950' : 'text-purple-900'
                                           }`}>
                                             {semInfo.isReagendado2da
                                               ? 'Historial de Reagendamientos (1ra y 2da vez)'
@@ -3104,13 +3146,17 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                               className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                                                 isRedAlert
                                                   ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-xs'
-                                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                                  : isYellowAlert
+                                                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-600 shadow-xs'
+                                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
                                               }`}
                                               title="Registrar 2da fecha reagendada o editar con contraseña de administrador"
                                             >
-                                              <KeyRound className={`w-3.5 h-3.5 shrink-0 ${isRedAlert ? 'text-white' : 'text-amber-700'}`} />
+                                              <KeyRound className={`w-3.5 h-3.5 shrink-0 ${
+                                                isRedAlert ? 'text-white' : isYellowAlert ? 'text-slate-950' : 'text-amber-700'
+                                              }`} />
                                               <span>
-                                                {isRedAlert
+                                                {isRedAlert || isYellowAlert
                                                   ? (semInfo.isReagendado2da ? 'Gestionar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')
                                                   : (semInfo.isReagendado2da ? 'Editar 2da Reag. (Admin)' : 'Reagendar 2da vez (Admin)')}
                                               </span>
@@ -3132,8 +3178,14 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                               {!semInfo.isReagendado2da && (
                                                 <>
                                                   <span className="text-slate-300" aria-hidden="true">·</span>
-                                                  <span className={`font-bold ${isRedAlert ? 'text-rose-700' : 'text-purple-700'}`}>
-                                                    {isRedAlert ? 'Vencida' : 'Base activa'}
+                                                  <span className={`font-bold ${
+                                                    isRedAlert ? 'text-rose-700' : isYellowAlert ? 'text-amber-700' : 'text-purple-700'
+                                                  }`}>
+                                                    {isRedAlert
+                                                      ? 'Vencida'
+                                                      : isYellowAlert
+                                                        ? `Alerta ${semInfo.remainingDays}d`
+                                                        : 'Base activa'}
                                                   </span>
                                                 </>
                                               )}
@@ -3185,19 +3237,25 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                         {/* Tarjeta 2do Reagendamiento */}
                                         {semInfo.isReagendado2da && (
                                           <div className={`bg-white rounded-xl border p-3 flex items-center justify-between gap-3 min-w-0 ${
-                                            isRedAlert ? 'border-rose-300' : 'border-fuchsia-300'
+                                            isRedAlert ? 'border-rose-300' : isYellowAlert ? 'border-amber-300' : 'border-fuchsia-300'
                                           }`}>
                                             <div className="min-w-0 flex-1 space-y-1">
                                               <div className="flex items-center gap-2 flex-wrap text-[11px]">
                                                 <span className={`inline-flex items-center gap-1 font-mono font-bold ${
-                                                  isRedAlert ? 'text-rose-900' : 'text-fuchsia-950'
+                                                  isRedAlert ? 'text-rose-900' : isYellowAlert ? 'text-amber-950' : 'text-fuchsia-950'
                                                 }`}>
                                                   <Calendar className="w-3 h-3 shrink-0" />
                                                   <span>2do Reag.: {secondDate}</span>
                                                 </span>
                                                 <span className="text-slate-300" aria-hidden="true">·</span>
-                                                <span className={`font-bold ${isRedAlert ? 'text-rose-700' : 'text-fuchsia-700'}`}>
-                                                  {isRedAlert ? 'Vencida' : 'Base activa'}
+                                                <span className={`font-bold ${
+                                                  isRedAlert ? 'text-rose-700' : isYellowAlert ? 'text-amber-700' : 'text-fuchsia-700'
+                                                }`}>
+                                                  {isRedAlert
+                                                    ? 'Vencida'
+                                                    : isYellowAlert
+                                                      ? `Alerta ${semInfo.remainingDays}d`
+                                                      : 'Base activa'}
                                                 </span>
                                                 {(secondActor || secondAt) && (
                                                   <>
@@ -3248,12 +3306,20 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                     </div>
                                   ) : (
                                     <div className="flex items-center justify-between gap-3 flex-wrap">
-                                      <div className="flex items-center gap-2 text-rose-900 text-xs font-semibold">
-                                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                      <div className={`flex items-center gap-2 text-xs font-semibold ${
+                                        isYellowAlert ? 'text-amber-950' : 'text-rose-900'
+                                      }`}>
+                                        <AlertCircle className={`w-4 h-4 shrink-0 ${
+                                          isYellowAlert ? 'text-amber-600' : 'text-rose-600'
+                                        }`} />
                                         <span>
                                           {semInfo.nivel === 'rojo_vencido' ? (
                                             <>
                                               <strong>Semáforo Rojo vencido (no gestionado el mismo día):</strong> Requiere <strong>clave de administrador</strong> junto con la <strong>ACCIÓN EJECUTADA</strong>, <strong>NUEVA FECHA</strong> y <strong>FOTO DEL CORREO</strong>.
+                                            </>
+                                          ) : isYellowAlert ? (
+                                            <>
+                                              <strong>Semáforo Amarillo activo ({semInfo.remainingDays === 1 ? 'vence en 1 día' : `faltan ${semInfo.remainingDays} días`}):</strong> Registra obligatoriamente la <strong>ACCIÓN EJECUTADA</strong>, la <strong>NUEVA FECHA</strong> y la <strong>FOTO DEL CORREO</strong> al seguro.
                                             </>
                                           ) : (
                                             <>
@@ -3266,7 +3332,11 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                                         <button
                                           type="button"
                                           onClick={openRescheduleCreateDesktop}
-                                          className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-95 shrink-0"
+                                          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-95 shrink-0 ${
+                                            isYellowAlert
+                                              ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600'
+                                              : 'bg-rose-600 hover:bg-rose-700 text-white'
+                                          }`}
                                         >
                                           {semInfo.nivel === 'rojo_vencido' ? (
                                             <KeyRound className="w-3.5 h-3.5" />
@@ -4278,20 +4348,26 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
         );
         const isOverdueNotManagedSameDay = getDiffDaysFromToday(getEffectiveTargetDate(accionTarget.item)) < 0;
         const requiresAdmin = hasExistingReschedule || isOverdueNotManagedSameDay;
+        const modalSemInfo = getItemSemaforo(accionTarget.item);
+        const isYellowModal = modalSemInfo.nivel === 'amarillo';
 
         return (
           <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-xs">
-            <div className="relative w-full max-w-lg max-h-[92dvh] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-rose-200 overflow-hidden flex flex-col">
+            <div className={`relative w-full max-w-lg max-h-[92dvh] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border overflow-hidden flex flex-col ${
+              requiresAdmin || isYellowModal ? 'border-amber-200' : 'border-rose-200'
+            }`}>
               
               {/* Modal Header (Fijo) */}
               <div className={`shrink-0 p-4 sm:p-5 text-white flex items-center justify-between gap-2 ${
                 requiresAdmin
                   ? 'bg-gradient-to-r from-amber-950 via-slate-900 to-indigo-950'
-                  : 'bg-gradient-to-r from-rose-950 via-red-900 to-slate-900'
+                  : isYellowModal
+                    ? 'bg-gradient-to-r from-amber-700 via-amber-800 to-slate-900'
+                    : 'bg-gradient-to-r from-rose-950 via-red-900 to-slate-900'
               }`}>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
-                    requiresAdmin
+                    requiresAdmin || isYellowModal
                       ? 'bg-amber-500/25 border-amber-400/40 text-amber-200'
                       : 'bg-rose-500/25 border-rose-400/40 text-rose-200'
                   }`}>
@@ -4305,12 +4381,16 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                           ? 'Reagendamiento Fuera de Fecha (Solo Admin)'
                           : 'Registrar ACCIÓN EJECUTADA y Nueva Fecha'}
                     </h3>
-                    <p className="text-[11px] text-rose-200/90 truncate">
+                    <p className={`text-[11px] truncate ${
+                      requiresAdmin || isYellowModal ? 'text-amber-200/95' : 'text-rose-200/90'
+                    }`}>
                       {hasExistingReschedule
                         ? 'Se conservará la 1ra fecha reagendada y se registrará la 2da'
                         : isOverdueNotManagedSameDay
                           ? 'Venció sin gestión el mismo día — requiere clave de administrador'
-                          : 'Exclusivo para ítem en Semáforo Rojo — los 3 pasos son obligatorios'}
+                          : isYellowModal
+                            ? 'Ítem en Semáforo Amarillo — los 3 pasos son obligatorios'
+                            : 'Ítem en Semáforo Rojo — los 3 pasos son obligatorios'}
                     </p>
                   </div>
                 </div>
@@ -4347,18 +4427,30 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                 </div>
 
                 {/* Resumen del Ítem */}
-                <div className="p-3.5 sm:p-4 bg-rose-50/50 border-b border-rose-200 text-xs space-y-2">
+                <div className={`p-3.5 sm:p-4 border-b text-xs space-y-2 ${
+                  isYellowModal && !requiresAdmin
+                    ? 'bg-amber-50/55 border-amber-200'
+                    : 'bg-rose-50/50 border-rose-200'
+                }`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-mono font-black text-slate-900 bg-white px-2.5 py-0.5 rounded border border-slate-200">
                       ORDEN Placa: {accionTarget.placa}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[11px]">
-                      <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg font-black text-[11px] ${
+                      isYellowModal
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-rose-600 text-white'
+                    }`}>
+                      <span className={`w-2 h-2 rounded-full animate-pulse ${
+                        isYellowModal ? 'bg-slate-950' : 'bg-white'
+                      }`}></span>
                       <span>{accionTarget.semLabel}</span>
                     </span>
                   </div>
 
-                  <div className="p-2.5 bg-white rounded-xl border border-rose-200/80 space-y-1.5">
+                  <div className={`p-2.5 bg-white rounded-xl border space-y-1.5 ${
+                    isYellowModal ? 'border-amber-200/90' : 'border-rose-200/80'
+                  }`}>
                     <div className="flex items-center justify-between gap-2 text-[10px] uppercase font-bold text-slate-400">
                       <span>Ítem seleccionado:</span>
                       <span className="text-indigo-700 truncate">{accionTarget.aseguradora}</span>
@@ -4368,7 +4460,7 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     </p>
                     <p className="text-slate-700 text-[11px] leading-relaxed break-words">{accionTarget.item.descripcion}</p>
                     <div className="text-[11px] text-slate-600 pt-1.5 grid grid-cols-2 gap-1.5 border-t border-slate-100">
-                      <span>Orig.: <strong className="font-mono text-rose-800">{accionTarget.item.fechaOfrecida}</strong></span>
+                      <span>Orig.: <strong className={`font-mono ${isYellowModal ? 'text-amber-800' : 'text-rose-800'}`}>{accionTarget.item.fechaOfrecida}</strong></span>
                       <span>Hoy: <strong className="font-mono text-slate-900">{getTodayEcuador()}</strong></span>
                       {(accionTarget.item.primeraFechaReagendada || accionTarget.item.nuevaFechaEntrega) && (
                         <span>
@@ -4433,7 +4525,9 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
 
                   {/* 1. Campo ACCION EJECUTADA (Obligatorio) */}
                   <div>
-                    <label className="block text-xs font-black uppercase tracking-wide text-rose-900 mb-1">
+                    <label className={`block text-xs font-black uppercase tracking-wide mb-1 ${
+                      isYellowModal && !requiresAdmin ? 'text-amber-900' : 'text-rose-900'
+                    }`}>
                       1. ACCION EJECUTADA *
                     </label>
                     <textarea
@@ -4441,7 +4535,11 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                       value={accionText}
                       onChange={(e) => setAccionText(e.target.value)}
                       placeholder="Describe exactamente la acción ejecutada para este ítem (ej: Se contactó con bodega/aduana, despacho programado, se informó al taller y aseguradora...)"
-                      className="w-full px-3 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white leading-relaxed"
+                      className={`w-full px-3 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 bg-white leading-relaxed ${
+                        isYellowModal && !requiresAdmin
+                          ? 'focus:ring-amber-500/20 focus:border-amber-500'
+                          : 'focus:ring-rose-500/20 focus:border-rose-500'
+                      }`}
                       required
                       autoFocus={!requiresAdmin}
                     />
@@ -4604,7 +4702,11 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     <button
                       type="submit"
                       disabled={isSavingAccion || isProcessingPhoto}
-                      className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 rounded-xl shadow-md shadow-rose-600/25 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className={`w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-5 py-2 text-xs font-bold text-white rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isYellowModal && !requiresAdmin
+                          ? 'bg-gradient-to-r from-amber-600 to-indigo-600 hover:from-amber-500 hover:to-indigo-500 shadow-amber-600/25'
+                          : 'bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 shadow-rose-600/25'
+                      }`}
                     >
                       {requiresAdmin ? <KeyRound className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                       <span>
