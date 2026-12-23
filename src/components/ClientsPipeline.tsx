@@ -12,10 +12,8 @@ import {
   List, 
   Lock,
   Plus, 
-  PlusCircle, 
   Search, 
   ShieldCheck,
-  Trash2, 
   Unlock,
   UploadCloud, 
   X,
@@ -544,7 +542,7 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
       {/* ============================================================ */}
       {viewMode === 'table' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-          {/* Vista móvil (< md) sin desbordamiento horizontal */}
+          {/* Vista móvil (< md) compacta y 100% responsiva sin desbordamiento */}
           <div className="md:hidden divide-y divide-slate-100">
             {filteredClients.length === 0 ? (
               <div className="py-10 px-4 text-center text-slate-400">
@@ -556,16 +554,18 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
               filteredClients.map((client) => {
                 const photo = client.photo || resolveClientPhoto(client);
                 const blockInfo = getClientBlockInfo(client);
+                const monthSales = clientMonthSalesMap.get(client.id) || 0;
                 return (
                   <div
                     key={client.id}
-                    className={`p-3.5 space-y-3 ${blockInfo.isBlocked ? 'bg-rose-50/40' : 'bg-white'}`}
+                    className={`px-3.5 py-3 space-y-2.5 ${blockInfo.isBlocked ? 'bg-rose-50/40' : 'bg-white'}`}
                   >
+                    {/* Línea principal compacta */}
                     <div
-                      className="flex items-start gap-3 cursor-pointer"
+                      className="flex items-center gap-2.5 cursor-pointer"
                       onClick={() => handleOpenEditModal(client)}
                     >
-                      <div className={`w-14 h-12 rounded-lg bg-white border p-1 flex items-center justify-center shrink-0 relative ${
+                      <div className={`w-10 h-8 rounded-lg bg-white border p-0.5 flex items-center justify-center shrink-0 relative ${
                         blockInfo.isBlocked ? 'border-rose-300' : 'border-slate-200'
                       }`}>
                         <img
@@ -577,113 +577,83 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
                           }}
                         />
                         {blockInfo.isBlocked && (
-                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center ring-2 ring-white">
-                            <Lock className="w-2.5 h-2.5" />
+                          <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-600 text-white flex items-center justify-center ring-2 ring-white">
+                            <Lock className="w-2 h-2" />
                           </span>
                         )}
                       </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h3 className={`font-bold text-sm leading-snug break-words ${blockInfo.isBlocked ? 'text-rose-950' : 'text-slate-900'}`}>
+
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        <h3 className={`font-bold text-xs truncate flex-1 min-w-0 ${blockInfo.isBlocked ? 'text-rose-950' : 'text-slate-900'}`}>
                           {client.name || client.company}
                         </h3>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {blockInfo.isBlocked ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase">
-                              <Ban className="w-2.5 h-2.5" />
-                              <span>Bloqueado</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              <span>Activo</span>
-                            </span>
-                          )}
-                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-mono font-bold border border-indigo-200">
-                            ${(clientMonthSalesMap.get(client.id) || 0).toLocaleString('es-ES')}
+                        {blockInfo.isBlocked ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase shrink-0">
+                            <Ban className="w-2.5 h-2.5" />
+                            <span>Bloq.</span>
                           </span>
-                        </div>
-                        {blockInfo.isBlocked && (
-                          <div className="space-y-0.5 pt-0.5">
-                            {blockInfo.blockedAt && (
-                              <p className="text-[11px] font-mono font-bold text-rose-700 inline-flex items-center gap-1 flex-wrap">
-                                <Clock className="w-3 h-3 shrink-0" />
-                                <span>Bloqueado: {formatBlockedDateEcuador(blockInfo.blockedAt)}</span>
-                                {blockInfo.blockedBy ? <span className="font-sans font-medium text-rose-700/80">· {blockInfo.blockedBy}</span> : null}
-                              </p>
-                            )}
-                            {blockInfo.blockedReason && (
-                              <p className="text-[11px] text-rose-800/90 leading-snug break-words">
-                                <strong>Motivo:</strong> {blockInfo.blockedReason}
-                              </p>
-                            )}
-                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200 shrink-0">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                            <span>Activo</span>
+                          </span>
                         )}
-                        {!blockInfo.isBlocked && blockInfo.lastUnblockedAt && (
-                          <p className="text-[10px] font-mono text-emerald-700 inline-flex items-center gap-1">
-                            <History className="w-3 h-3 shrink-0" />
-                            <span>Desbloqueado: {formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}</span>
-                          </p>
-                        )}
+                        <span className="text-[11px] font-mono font-bold text-indigo-700 tabular-nums shrink-0">
+                          ${monthSales.toLocaleString('es-ES')}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-wrap">
+                    {/* Línea secundaria solo si tiene fecha de bloqueo o historial (tocable para ver línea de tiempo) */}
+                    {(blockInfo.isBlocked && blockInfo.blockedAt) || (!blockInfo.isBlocked && blockInfo.lastUnblockedAt) ? (
                       <button
                         type="button"
-                        onClick={() => handleOpenEditModal(client)}
-                        className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Editar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenLogModalWithClient(client.id, client.assignedSellerId || 'jorge')}
-                        className={`flex-1 min-h-[40px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1 cursor-pointer border ${
+                        onClick={() => setHistoryModalClient(client)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[10px] font-mono cursor-pointer ${
                           blockInfo.isBlocked
-                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
-                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                            ? 'bg-rose-100/70 border-rose-200 text-rose-800'
+                            : 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
                         }`}
                       >
-                        {blockInfo.isBlocked ? <Lock className="w-3.5 h-3.5" /> : <PlusCircle className="w-3.5 h-3.5" />}
-                        <span>Venta</span>
+                        <span className="inline-flex items-center gap-1 truncate min-w-0 font-semibold">
+                          {blockInfo.isBlocked ? <Clock className="w-3 h-3 shrink-0" /> : <History className="w-3 h-3 shrink-0" />}
+                          <span className="truncate">
+                            {blockInfo.isBlocked
+                              ? `Bloqueado: ${formatBlockedDateEcuador(blockInfo.blockedAt)}`
+                              : `Desbloqueado: ${formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}`}
+                            {blockInfo.isBlocked && blockInfo.blockedReason ? ` · ${blockInfo.blockedReason}` : ''}
+                          </span>
+                        </span>
+                        <span className="font-sans font-bold underline underline-offset-2 shrink-0">
+                          Ver ({blockInfo.historyCount})
+                        </span>
                       </button>
+                    ) : null}
+
+                    {/* Únicamente botones BLOQUEAR y EDITAR */}
+                    <div className="grid grid-cols-2 gap-2">
                       {onToggleClientBlock && (
                         <button
                           type="button"
                           onClick={() => setBlockModalTarget({ client, mode: blockInfo.isBlocked ? 'unblock' : 'block' })}
-                          className={`min-h-[40px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1 cursor-pointer border ${
+                          className={`min-h-[40px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
                             blockInfo.isBlocked
                               ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
                               : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
                           }`}
                         >
-                          {blockInfo.isBlocked ? <Unlock className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
+                          {blockInfo.isBlocked ? <Unlock className="w-3.5 h-3.5 shrink-0" /> : <Ban className="w-3.5 h-3.5 shrink-0" />}
                           <span>{blockInfo.isBlocked ? 'Desbloquear' : 'Bloquear'}</span>
                         </button>
                       )}
-                      {blockInfo.historyCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setHistoryModalClient(client)}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                          title="Ver historial de bloqueos y desbloqueos"
-                        >
-                          <History className="w-3.5 h-3.5" />
-                          <span>Hist. ({blockInfo.historyCount})</span>
-                        </button>
-                      )}
-                      {onDeleteClient && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClient(client)}
-                          className="min-h-[40px] min-w-[40px] p-2 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                          title="Eliminar cliente"
-                          aria-label="Eliminar cliente"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(client)}
+                        className={`${onToggleClientBlock ? '' : 'col-span-2'} min-h-[40px] px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors`}
+                      >
+                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Editar</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -691,21 +661,25 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
             )}
           </div>
 
-          {/* Vista escritorio (>= md) */}
+          {/* Vista escritorio (>= md) — una sola línea por cliente */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+              <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th className="py-3.5 px-4 w-24">Fotografía</th>
-                  <th className="py-3.5 px-4">Nombre y/o Razón Social</th>
-                  <th className="py-3.5 px-4 text-center w-44">Fecha Registro / Bloqueo</th>
-                  <th className="py-3.5 px-4 text-right">Acciones</th>
+                  <th className="py-3 px-4">Cliente</th>
+                  <th className="py-3 px-3 text-center w-28">Estado</th>
+                  <th className="py-3 px-3 text-right w-32">
+                    {selectedDate ? `Día ${selectedDate}` : formatMonthSpanish(effectiveMonth)}
+                  </th>
+                  <th className="py-3 px-3 text-center w-28">Registro</th>
+                  <th className="py-3 px-3 text-center w-44">Bloqueo / Historial</th>
+                  <th className="py-3 px-4 text-right w-56">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-slate-400">
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
                       <Building2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
                       <p className="font-semibold text-slate-600">No se encontraron clientes</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">Prueba con otro término de búsqueda o añade un nuevo cliente.</p>
@@ -715,138 +689,127 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
                   filteredClients.map((client) => {
                     const photo = client.photo || resolveClientPhoto(client);
                     const blockInfo = getClientBlockInfo(client);
+                    const monthSales = clientMonthSalesMap.get(client.id) || 0;
+                    const dateActivities = selectedDate ? (clientDateActivityMap.get(client.id) || 0) : 0;
+                    const historyTooltip = blockInfo.isBlocked
+                      ? [
+                          blockInfo.blockedAt ? `Bloqueado: ${formatBlockedDateEcuador(blockInfo.blockedAt)}` : 'Bloqueado',
+                          blockInfo.blockedBy ? `Por: ${blockInfo.blockedBy}` : '',
+                          blockInfo.blockedReason ? `Motivo: ${blockInfo.blockedReason}` : '',
+                          'Clic para ver historial completo',
+                        ].filter(Boolean).join(' · ')
+                      : blockInfo.lastUnblockedAt
+                        ? `Últ. desbloqueo: ${formatBlockedDateEcuador(blockInfo.lastUnblockedAt)} · Clic para ver historial (${blockInfo.historyCount})`
+                        : '';
+
                     return (
-                      <tr 
-                        key={client.id} 
+                      <tr
+                        key={client.id}
                         className={`transition-colors group cursor-pointer ${
-                          blockInfo.isBlocked ? 'bg-rose-50/35 hover:bg-rose-50/60' : 'hover:bg-indigo-50/40'
+                          blockInfo.isBlocked ? 'bg-rose-50/35 hover:bg-rose-50/65' : 'hover:bg-slate-50/90'
                         }`}
                         onClick={() => handleOpenEditModal(client)}
-                        title="Haz clic para Editar este Cliente"
                       >
-                        {/* Fotografía */}
-                        <td className="py-3 px-4">
-                          <div className={`w-16 h-12 rounded-lg bg-white border p-1 flex items-center justify-center shadow-2xs transition-all relative ${
-                            blockInfo.isBlocked
-                              ? 'border-rose-300'
-                              : 'border-slate-200 group-hover:border-indigo-400 group-hover:scale-105'
-                          }`}>
-                            <img
-                              src={photo}
-                              alt={client.name || client.company}
-                              className={`max-w-full max-h-full object-contain ${blockInfo.isBlocked ? 'grayscale opacity-75' : ''}`}
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.display = 'none';
-                              }}
-                            />
-                            {blockInfo.isBlocked && (
-                              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center ring-2 ring-white">
-                                <Lock className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Nombre y/o Razón Social */}
-                        <td className="py-3 px-4">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={`font-bold text-sm transition-colors ${
-                                blockInfo.isBlocked
-                                  ? 'text-rose-950'
-                                  : 'text-slate-900 group-hover:text-indigo-600'
-                              }`}>
-                                {client.name || client.company}
-                              </span>
-                              {blockInfo.isBlocked ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase tracking-wide">
-                                  <Ban className="w-3 h-3" />
-                                  <span>Bloqueado</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  <span>Registrado</span>
-                                </span>
-                              )}
-                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-mono font-bold border border-indigo-200">
-                                {selectedDate ? `Día ${selectedDate}` : formatMonthSpanish(effectiveMonth)}: ${(clientMonthSalesMap.get(client.id) || 0).toLocaleString('es-ES')}
-                              </span>
-                              {selectedDate && (clientDateActivityMap.get(client.id) || 0) > 0 && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 text-[10px] font-semibold border border-cyan-200">
-                                  {clientDateActivityMap.get(client.id)} {clientDateActivityMap.get(client.id) === 1 ? 'actividad' : 'actividades'}
+                        {/* Cliente: Logo + Nombre en una sola línea */}
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-10 h-8 rounded-lg bg-white border p-0.5 flex items-center justify-center shrink-0 relative transition-all ${
+                              blockInfo.isBlocked
+                                ? 'border-rose-300'
+                                : 'border-slate-200 group-hover:border-indigo-300'
+                            }`}>
+                              <img
+                                src={photo}
+                                alt={client.name || client.company}
+                                className={`max-w-full max-h-full object-contain ${blockInfo.isBlocked ? 'grayscale opacity-75' : ''}`}
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.display = 'none';
+                                }}
+                              />
+                              {blockInfo.isBlocked && (
+                                <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-600 text-white flex items-center justify-center ring-2 ring-white">
+                                  <Lock className="w-2 h-2" />
                                 </span>
                               )}
                             </div>
-                            {blockInfo.isBlocked && (
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-rose-800/90 leading-snug">
-                                {blockInfo.blockedAt && (
-                                  <span className="inline-flex items-center gap-1 font-mono font-bold text-rose-700 bg-rose-100/80 border border-rose-200 px-1.5 py-0.5 rounded text-[10px]">
-                                    <Clock className="w-3 h-3 shrink-0" />
-                                    <span>Bloqueado el {formatBlockedDateEcuador(blockInfo.blockedAt)}</span>
-                                  </span>
-                                )}
-                                <span>
-                                  {blockInfo.blockedReason ? (
-                                    <><strong>Motivo:</strong> {blockInfo.blockedReason}</>
-                                  ) : (
-                                    <>Operaciones restringidas — requiere Administrador</>
-                                  )}
-                                </span>
-                                {blockInfo.blockedBy && (
-                                  <span className="text-[10px] text-rose-700/80">por {blockInfo.blockedBy}</span>
-                                )}
-                              </div>
-                            )}
-                            {!blockInfo.isBlocked && blockInfo.lastUnblockedAt && (
-                              <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-mono">
-                                <History className="w-3 h-3 shrink-0" />
-                                <span>Últ. desbloqueo: {formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}</span>
-                                {blockInfo.historyCount > 1 && (
-                                  <span className="text-slate-400 font-sans">({blockInfo.historyCount} mov.)</span>
-                                )}
-                              </div>
-                            )}
+                            <span
+                              className={`font-bold text-[13px] truncate max-w-[220px] lg:max-w-[300px] xl:max-w-[380px] transition-colors ${
+                                blockInfo.isBlocked
+                                  ? 'text-rose-950'
+                                  : 'text-slate-900 group-hover:text-indigo-700'
+                              }`}
+                              title={client.name || client.company}
+                            >
+                              {client.name || client.company}
+                            </span>
                           </div>
                         </td>
 
-                        {/* Fecha de Registro / Bloqueo */}
-                        <td className="py-3 px-4 text-center font-mono text-slate-500 text-[11px]">
-                          <div className="flex flex-col items-center gap-1">
-                            <span>{client.createdAt || 'Activo'}</span>
-                            {blockInfo.isBlocked && blockInfo.blockedAt ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold whitespace-nowrap">
-                                <Ban className="w-2.5 h-2.5 shrink-0" />
-                                {formatBlockedDateEcuador(blockInfo.blockedAt)}
-                              </span>
-                            ) : blockInfo.lastUnblockedAt ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold whitespace-nowrap">
-                                <Unlock className="w-2.5 h-2.5 shrink-0" />
-                                {formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}
-                              </span>
-                            ) : null}
-                          </div>
+                        {/* Estado */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {blockInfo.isBlocked ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-black uppercase tracking-wide">
+                              <Ban className="w-2.5 h-2.5 shrink-0" />
+                              <span>Bloqueado</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <span>Activo</span>
+                            </span>
+                          )}
                         </td>
 
-                        {/* Acciones */}
-                        <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {blockInfo.historyCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setHistoryModalClient(client)}
-                                className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                                title="Ver historial de bloqueos y desbloqueos"
-                              >
-                                <History className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                                <span>Hist. ({blockInfo.historyCount})</span>
-                              </button>
-                            )}
+                        {/* Facturación del periodo */}
+                        <td
+                          className="py-2.5 px-3 text-right whitespace-nowrap font-mono tabular-nums"
+                          title={dateActivities > 0 ? `${dateActivities} ${dateActivities === 1 ? 'actividad' : 'actividades'} registradas este día` : undefined}
+                        >
+                          <span className={`text-xs font-bold ${monthSales > 0 ? 'text-indigo-700' : 'text-slate-400'}`}>
+                            ${monthSales.toLocaleString('es-ES')}
+                          </span>
+                        </td>
+
+                        {/* Fecha Registro */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono text-slate-500 text-[11px] tabular-nums">
+                          {client.createdAt || '—'}
+                        </td>
+
+                        {/* Fecha de Bloqueo / Último desbloqueo (clic abre historial) */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {blockInfo.isBlocked && blockInfo.blockedAt ? (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalClient(client)}
+                              title={historyTooltip}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100/90 hover:bg-rose-200/80 text-rose-800 border border-rose-200 font-mono text-[10px] font-bold cursor-pointer transition-colors"
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span>{formatBlockedDateEcuador(blockInfo.blockedAt)}</span>
+                            </button>
+                          ) : blockInfo.lastUnblockedAt ? (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalClient(client)}
+                              title={historyTooltip}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-semibold cursor-pointer transition-colors"
+                            >
+                              <History className="w-3 h-3 shrink-0" />
+                              <span>{formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}</span>
+                            </button>
+                          ) : (
+                            <span className="text-slate-300 text-[11px]">—</span>
+                          )}
+                        </td>
+
+                        {/* Únicamente botones BLOQUEAR / DESBLOQUEAR y EDITAR */}
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center justify-end gap-2">
                             {onToggleClientBlock && (
                               <button
                                 type="button"
                                 onClick={() => setBlockModalTarget({ client, mode: blockInfo.isBlocked ? 'unblock' : 'block' })}
-                                className={`px-2.5 py-1.5 rounded-lg font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer border whitespace-nowrap ${
+                                className={`min-w-[106px] px-2.5 py-1.5 rounded-lg font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer border whitespace-nowrap ${
                                   blockInfo.isBlocked
                                     ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
                                     : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'
@@ -870,41 +833,12 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenEditModal(client)}
-                              className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
+                              className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
                               title="Editar Nombre y Fotografía del cliente"
                             >
                               <Edit3 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               <span>Editar</span>
                             </button>
-
-                            <button
-                              type="button"
-                              onClick={() => onOpenLogModalWithClient(client.id, client.assignedSellerId || 'jorge')}
-                              className={`px-2.5 py-1.5 rounded-lg font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer border whitespace-nowrap ${
-                                blockInfo.isBlocked
-                                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
-                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                              }`}
-                              title={blockInfo.isBlocked ? 'Cliente bloqueado (requiere autorización de administrador)' : 'Registrar cotización aprobada o venta con este cliente'}
-                            >
-                              {blockInfo.isBlocked ? (
-                                <Lock className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                              ) : (
-                                <PlusCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              )}
-                              <span>Venta</span>
-                            </button>
-
-                            {onDeleteClient && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteClient(client)}
-                                className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                                title="Eliminar cliente"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -921,7 +855,7 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
       {/* VISTA 2: TARJETAS / MOSAICO                                  */}
       {/* ============================================================ */}
       {viewMode === 'cards' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
           {filteredClients.length === 0 ? (
             <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-xl border border-slate-200">
               <Building2 className="w-10 h-10 mx-auto mb-2 opacity-40" />
@@ -932,22 +866,23 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
             filteredClients.map((client) => {
               const photo = client.photo || resolveClientPhoto(client);
               const blockInfo = getClientBlockInfo(client);
+              const monthSales = clientMonthSalesMap.get(client.id) || 0;
               return (
                 <div
                   key={client.id}
-                  className={`rounded-xl border p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3 group ${
+                  className={`rounded-xl border p-3.5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-2.5 group ${
                     blockInfo.isBlocked
                       ? 'bg-rose-50/35 border-rose-300'
                       : 'bg-white border-slate-200 hover:border-indigo-300'
                   }`}
                 >
-                  <div 
+                  <div
                     className="cursor-pointer space-y-2"
                     onClick={() => handleOpenEditModal(client)}
                     title="Haz clic para Editar este Cliente"
                   >
                     {/* Contenedor de la Fotografía */}
-                    <div className={`w-full h-24 rounded-lg border p-2 flex items-center justify-center overflow-hidden relative transition-colors ${
+                    <div className={`w-full h-20 rounded-lg border p-2 flex items-center justify-center overflow-hidden relative transition-colors ${
                       blockInfo.isBlocked
                         ? 'bg-white border-rose-200'
                         : 'bg-slate-50 border-slate-100 group-hover:bg-indigo-50/20 group-hover:border-indigo-200'
@@ -960,122 +895,106 @@ export const ClientsPipeline: React.FC<ClientsPipelineProps> = ({
                           (e.target as HTMLElement).style.display = 'none';
                         }}
                       />
-                      {blockInfo.isBlocked && (
-                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase shadow-xs">
+                      {blockInfo.isBlocked ? (
+                        <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase shadow-xs">
                           <Ban className="w-2.5 h-2.5" />
-                          <span>Bloqueado</span>
+                          <span>Bloq.</span>
+                        </span>
+                      ) : (
+                        <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                          Activo
                         </span>
                       )}
                     </div>
 
-                    {/* Nombre / Razón Social */}
-                    <h3 className={`font-bold text-sm leading-snug break-words transition-colors ${
-                      blockInfo.isBlocked ? 'text-rose-950' : 'text-slate-900 group-hover:text-indigo-600'
-                    }`}>
+                    {/* Nombre en una sola línea */}
+                    <h3
+                      className={`font-bold text-sm truncate transition-colors ${
+                        blockInfo.isBlocked ? 'text-rose-950' : 'text-slate-900 group-hover:text-indigo-600'
+                      }`}
+                      title={client.name || client.company}
+                    >
                       {client.name || client.company}
                     </h3>
-                    {blockInfo.isBlocked && (
-                      <div className="bg-white/85 border border-rose-200 rounded-lg px-2.5 py-1.5 space-y-0.5">
-                        {blockInfo.blockedAt && (
-                          <p className="text-[10px] font-mono font-bold text-rose-700 flex items-center gap-1">
-                            <Clock className="w-3 h-3 shrink-0" />
-                            <span>Bloq.: {formatBlockedDateEcuador(blockInfo.blockedAt)}</span>
-                          </p>
-                        )}
-                        {blockInfo.blockedReason && (
-                          <p className="text-[11px] text-rose-800/90 leading-snug break-words">
-                            {blockInfo.blockedReason}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {!blockInfo.isBlocked && blockInfo.lastUnblockedAt && (
-                      <p className="text-[10px] font-mono text-emerald-700 bg-emerald-50/70 border border-emerald-200 rounded-lg px-2 py-1 flex items-center gap-1">
-                        <History className="w-3 h-3 shrink-0" />
-                        <span>Desbl.: {formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}</span>
-                      </p>
-                    )}
+
+                    {/* Registro + Facturación en una sola línea */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        Reg.: {client.createdAt || 'Activo'}
+                      <span className="text-[10px] text-slate-400 font-mono truncate">
+                        Reg.: {client.createdAt || '—'}
                       </span>
-                      <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                        ${(clientMonthSalesMap.get(client.id) || 0).toLocaleString('es-ES')}
+                      <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 tabular-nums shrink-0">
+                        ${monthSales.toLocaleString('es-ES')}
                       </span>
                     </div>
+
+                    {/* Fecha bloqueo / desbloqueo clicable para historial */}
+                    {blockInfo.isBlocked && blockInfo.blockedAt ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryModalClient(client);
+                        }}
+                        title={blockInfo.blockedReason || 'Ver historial de bloqueos'}
+                        className="w-full text-[10px] font-mono font-bold text-rose-700 bg-rose-100/80 hover:bg-rose-200/70 border border-rose-200 rounded-lg px-2 py-1 flex items-center justify-between gap-1 cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{formatBlockedDateEcuador(blockInfo.blockedAt)}</span>
+                        </span>
+                        <span className="font-sans underline shrink-0">({blockInfo.historyCount})</span>
+                      </button>
+                    ) : blockInfo.lastUnblockedAt ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryModalClient(client);
+                        }}
+                        className="w-full text-[10px] font-mono text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200 rounded-lg px-2 py-1 flex items-center justify-between gap-1 cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <History className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}</span>
+                        </span>
+                        <span className="font-sans underline shrink-0">({blockInfo.historyCount})</span>
+                      </button>
+                    ) : null}
                   </div>
 
-                  {/* Acciones de la Tarjeta */}
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      {onToggleClientBlock && (
-                        <button
-                          type="button"
-                          onClick={() => setBlockModalTarget({ client, mode: blockInfo.isBlocked ? 'unblock' : 'block' })}
-                          className={`flex-1 min-h-[38px] py-1.5 px-2.5 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                            blockInfo.isBlocked
-                              ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                              : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
-                          }`}
-                        >
-                          {blockInfo.isBlocked ? (
-                            <>
-                              <Unlock className="w-3.5 h-3.5 text-amber-700" />
-                              <span>Desbloquear</span>
-                            </>
-                          ) : (
-                            <>
-                              <Ban className="w-3.5 h-3.5 text-rose-600" />
-                              <span>Bloquear</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                      {blockInfo.historyCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setHistoryModalClient(client)}
-                          className="min-h-[38px] py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer shrink-0"
-                          title="Ver historial de bloqueos y desbloqueos"
-                        >
-                          <History className="w-3.5 h-3.5" />
-                          <span>({blockInfo.historyCount})</span>
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
+                  {/* Únicamente botones BLOQUEAR y EDITAR */}
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                    {onToggleClientBlock && (
                       <button
                         type="button"
-                        onClick={() => handleOpenEditModal(client)}
-                        className="flex-1 min-h-[38px] py-1.5 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                      >
-                        <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>Editar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenLogModalWithClient(client.id, client.assignedSellerId || 'jorge')}
-                        className={`min-h-[38px] py-1.5 px-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs border ${
+                        onClick={() => setBlockModalTarget({ client, mode: blockInfo.isBlocked ? 'unblock' : 'block' })}
+                        className={`min-h-[38px] py-1.5 px-2 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                           blockInfo.isBlocked
-                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                            ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
                         }`}
-                        title={blockInfo.isBlocked ? 'Cliente bloqueado (requiere autorización de administrador)' : 'Registrar venta con este cliente'}
                       >
-                        {blockInfo.isBlocked ? <Lock className="w-3.5 h-3.5" /> : <PlusCircle className="w-3.5 h-3.5" />}
-                        <span>Venta</span>
+                        {blockInfo.isBlocked ? (
+                          <>
+                            <Unlock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                            <span>Desbloquear</span>
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                            <span>Bloquear</span>
+                          </>
+                        )}
                       </button>
-                      {onDeleteClient && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClient(client)}
-                          className="min-h-[38px] min-w-[38px] p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer flex items-center justify-center"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(client)}
+                      className={`${onToggleClientBlock ? '' : 'col-span-2'} min-h-[38px] py-1.5 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span>Editar</span>
+                    </button>
                   </div>
                 </div>
               );
