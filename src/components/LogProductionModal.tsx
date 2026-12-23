@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
+import {
+  Ban,
   Building2, 
   Calendar, 
   Check, 
@@ -11,6 +12,7 @@ import {
   FileCheck2, 
   FileSpreadsheet, 
   Lock, 
+  ShieldAlert,
   Sparkles, 
   User, 
   X 
@@ -18,6 +20,8 @@ import {
 import { Seller, Client, DailyProductionLog, CalendarEvent, ActivityType, SellerId } from '../types';
 import { getEcuadorDateString, getEcuadorTimeString } from '../utils/whatsapp';
 import { resolveClientPhoto } from '../utils/clientLogos';
+import { getClientBlockInfo, isClientBlocked } from '../utils/clientBlock';
+import { BlockedClientAlertModal } from './BlockedClientModal';
 
 interface LogProductionModalProps {
   sellers: Seller[];
@@ -25,6 +29,7 @@ interface LogProductionModalProps {
   logs?: DailyProductionLog[];
   initialSellerId?: string;
   initialClientId?: string;
+  preAuthorizedBlockedClientId?: string;
   isOpen: boolean;
   onClose: () => void;
   onSaveProduction: (log: DailyProductionLog, calendarEvent?: CalendarEvent) => Promise<boolean | void> | boolean | void;
@@ -36,6 +41,7 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
   logs = [],
   initialSellerId,
   initialClientId,
+  preAuthorizedBlockedClientId,
   isOpen,
   onClose,
   onSaveProduction,
@@ -43,12 +49,25 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
   const today = getEcuadorDateString();
   const currentTime = getEcuadorTimeString();
 
+  const getFirstActiveClientId = () => clients.find((c) => !isClientBlocked(c))?.id || '';
+
   const [sellerId, setSellerId] = useState<SellerId>(
     (initialSellerId as SellerId) || (sellers[0]?.id || 'jorge')
   );
-  const [clientId, setClientId] = useState<string>(
-    initialClientId || (clients[0]?.id || '')
+  const [clientId, setClientId] = useState<string>(() => {
+    if (initialClientId) {
+      const target = clients.find((c) => c.id === initialClientId);
+      if (target && (!isClientBlocked(target) || initialClientId === preAuthorizedBlockedClientId)) {
+        return initialClientId;
+      }
+    }
+    return getFirstActiveClientId();
+  });
+  const [authorizedBlockedIds, setAuthorizedBlockedIds] = useState<string[]>(() =>
+    preAuthorizedBlockedClientId ? [preAuthorizedBlockedClientId] : []
   );
+  const [pendingBlockedClient, setPendingBlockedClient] = useState<Client | null>(null);
+  const [clientError, setClientError] = useState('');
   const [activityType, setActivityType] = useState<ActivityType>('cotizacion_aprobada');
   const [amount, setAmount] = useState<number>(3500);
   const [notes, setNotes] = useState('');
@@ -57,17 +76,51 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
   // Sync state when modal is opened or initial props change
   useEffect(() => {
     if (isOpen) {
+      const nextAuthorized = preAuthorizedBlockedClientId ? [preAuthorizedBlockedClientId] : [];
+      setAuthorizedBlockedIds(nextAuthorized);
+      setPendingBlockedClient(null);
+      setClientError('');
+
       if (initialSellerId) {
         setSellerId(initialSellerId as SellerId);
       }
       if (initialClientId) {
-        setClientId(initialClientId);
+        const target = clients.find((c) => c.id === initialClientId);
+        if (target && isClientBlocked(target) && !nextAuthorized.includes(target.id)) {
+          setClientId(clients.find((c) => !isClientBlocked(c))?.id || '');
+          setPendingBlockedClient(target);
+        } else {
+          setClientId(initialClientId);
+        }
+      } else {
+        setClientId((prev) => {
+          const current = clients.find((c) => c.id === prev);
+          if (current && !isClientBlocked(current)) return prev;
+          return clients.find((c) => !isClientBlocked(c))?.id || '';
+        });
       }
     }
-  }, [isOpen, initialSellerId, initialClientId]);
+  }, [isOpen, initialSellerId, initialClientId, preAuthorizedBlockedClientId]);
 
   const selectedSeller = sellers.find((s) => s.id === sellerId);
   const selectedClient = clients.find((c) => c.id === clientId);
+  const isSelectedClientBlocked = Boolean(selectedClient && isClientBlocked(selectedClient));
+  const selectedClientBlockInfo = selectedClient ? getClientBlockInfo(selectedClient) : null;
+
+  const handleClientChange = (nextClientId: string) => {
+    if (!nextClientId) {
+      setClientId('');
+      setClientError('');
+      return;
+    }
+    const target = clients.find((c) => c.id === nextClientId);
+    if (target && isClientBlocked(target) && !authorizedBlockedIds.includes(target.id)) {
+      setPendingBlockedClient(target);
+      return;
+    }
+    setClientError('');
+    setClientId(nextClientId);
+  };
 
   // Filter all records registered by this specific advisor today
   const sellerLogsToday = logs.filter(
@@ -77,8 +130,19 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setClientError('');
 
-    const clientCompany = selectedClient?.company || 'Compañía';
+    if (!selectedClient) {
+      setClientError('Selecciona una compañía aseguradora activa para registrar la venta.');
+      return;
+    }
+
+    if (isClientBlocked(selectedClient) && !authorizedBlockedIds.includes(selectedClient.id)) {
+      setPendingBlockedClient(selectedClient);
+      return;
+    }
+
+    const clientCompany = selectedClient.company || selectedClient.name || 'Compañía';
 
     const newLog: DailyProductionLog = {
       id: `log-${Date.now().toString().slice(-6)}`,
@@ -103,6 +167,7 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -282,30 +347,58 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
                 </label>
                 <div className="flex items-center gap-2.5">
                   {selectedClient && (
-                    <div className="w-12 h-10 rounded-lg bg-white border border-slate-300 p-0.5 flex items-center justify-center shrink-0 shadow-2xs">
+                    <div className={`relative w-12 h-10 rounded-lg bg-white border p-0.5 flex items-center justify-center shrink-0 shadow-2xs ${isSelectedClientBlocked ? 'border-rose-300' : 'border-slate-300'}`}>
                       <img
                         src={selectedClient.photo || resolveClientPhoto(selectedClient)}
                         alt={selectedClient.name || selectedClient.company}
-                        className="max-w-full max-h-full object-contain"
+                        className={`max-w-full max-h-full object-contain ${isSelectedClientBlocked ? 'grayscale opacity-70' : ''}`}
                         onError={(e) => {
                           (e.target as HTMLElement).style.display = 'none';
                         }}
                       />
+                      {isSelectedClientBlocked && (
+                        <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xs" title="Cliente bloqueado">
+                          <Ban className="w-2.5 h-2.5" />
+                        </span>
+                      )}
                     </div>
                   )}
                   <select
                     value={clientId}
-                    onChange={(e) => setClientId(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                    onChange={(e) => handleClientChange(e.target.value)}
+                    required
+                    className={`w-full min-h-[40px] p-2 border rounded-lg font-semibold focus:bg-white focus:ring-2 focus:outline-hidden ${
+                      isSelectedClientBlocked
+                        ? 'bg-rose-50 border-rose-300 text-rose-900 focus:ring-rose-400'
+                        : 'bg-slate-50 border-slate-300 text-slate-800 focus:ring-indigo-500'
+                    }`}
                   >
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name || c.company}
-                      </option>
-                    ))}
+                    {!clientId && (
+                      <option value="">— Seleccionar cliente activo —</option>
+                    )}
+                    {clients.map((c) => {
+                      const blocked = isClientBlocked(c);
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {blocked ? '🔒 [BLOQUEADO] ' : ''}{c.name || c.company}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
-                <span className="text-3xs text-slate-400 mt-0.5 block">
+                {isSelectedClientBlocked && selectedClientBlockInfo && (
+                  <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-start gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Cliente bloqueado</strong> · Operación autorizada por Administrador.
+                      {selectedClientBlockInfo.blockedReason ? ` Motivo: ${selectedClientBlockInfo.blockedReason}` : ''}
+                    </span>
+                  </div>
+                )}
+                {clientError && (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600">{clientError}</p>
+                )}
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
                   Aseguradora con la cual se concretó la cotización o póliza.
                 </span>
               </div>
@@ -419,5 +512,21 @@ export const LogProductionModal: React.FC<LogProductionModalProps> = ({
       </div>
     )}
   </AnimatePresence>
+    <BlockedClientAlertModal
+      client={pendingBlockedClient}
+      operationLabel="registrar una venta / cotización aprobada"
+      onCancel={() => setPendingBlockedClient(null)}
+      onAuthorizeAdmin={() => {
+        if (pendingBlockedClient) {
+          setAuthorizedBlockedIds((prev) =>
+            prev.includes(pendingBlockedClient.id) ? prev : [...prev, pendingBlockedClient.id]
+          );
+          setClientId(pendingBlockedClient.id);
+          setClientError('');
+        }
+        setPendingBlockedClient(null);
+      }}
+    />
+    </>
 );
 };

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
+  Ban,
   Building2, 
   Calendar, 
   DollarSign, 
@@ -19,6 +20,7 @@ import {
 import { Client, DailyProductionLog, Seller, SellerId, CompanyFilter } from '../types';
 import { formatMonthSpanish, getCurrentMonthString, isCurrentMonth, shiftDateStr } from '../utils/calendar';
 import { getEcuadorDateString } from '../utils/whatsapp';
+import { isClientBlocked } from '../utils/clientBlock';
 
 interface WeeklySummaryViewProps {
   logs: DailyProductionLog[];
@@ -569,12 +571,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
                 clientSummaries.list.map((item, index) => {
                   const hasSales = item.totalRevenue > 0;
                   const isTop3 = index < 3 && hasSales;
+                  const clientRecord = clients.find((c) => c.id === item.clientId);
+                  const isBlocked = clientRecord ? isClientBlocked(clientRecord) : false;
 
                   return (
                     <tr 
                       key={item.clientId}
                       className={`hover:bg-slate-50/80 transition-colors ${
-                        isTop3 && index === 0 ? 'bg-amber-50/20' : ''
+                        isBlocked ? 'bg-rose-50/25' : isTop3 && index === 0 ? 'bg-amber-50/20' : ''
                       }`}
                     >
                       {/* Ranking # */}
@@ -596,15 +600,23 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
 
                       {/* Company Name */}
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span>{item.companyName}</span>
+                        <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                          <span className={isBlocked ? 'text-rose-900' : ''}>{item.companyName}</span>
                           {index === 0 && hasSales && (
-                            <span className="text-2xs font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.2 rounded border border-amber-300">
+                            <span className="text-[10px] font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded border border-amber-300">
                               Líder
                             </span>
                           )}
+                          {isBlocked && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold uppercase text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-300">
+                              <Ban className="w-2.5 h-2.5" />
+                              Bloqueado
+                            </span>
+                          )}
                         </div>
-                        <span className="text-2xs text-slate-400">Cuenta Corporativa Oficial</span>
+                        <span className="text-[10px] text-slate-400">
+                          {isBlocked ? 'Cuenta bloqueada (requiere Admin)' : 'Cuenta Corporativa Oficial'}
+                        </span>
                       </td>
 
                       {/* Seller */}

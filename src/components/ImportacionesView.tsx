@@ -42,6 +42,8 @@ import {
 } from '../types';
 import { resolveClientPhoto } from '../utils/clientLogos';
 import { formatMonthSpanish, getCurrentMonthString, isCurrentMonth } from '../utils/calendar';
+import { getClientBlockInfo, isClientBlocked } from '../utils/clientBlock';
+import { BlockedClientAlertModal } from './BlockedClientModal';
 
 interface ImportacionesViewProps {
   importaciones: ImportacionItem[];
@@ -716,9 +718,23 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
 
   // Campos principales del Formulario: 1.- Asesor, 2.- Aseguradora (Base CRM), 3.- PLACA del Caso
   const [formSellerId, setFormSellerId] = useState<SellerId>('jorge');
-  const [formClientId, setFormClientId] = useState<string>(() => clients[0]?.id || 'cli-01');
+  const [formClientId, setFormClientId] = useState<string>(() => clients.find((c) => !isClientBlocked(c))?.id || '');
+  const [authorizedBlockedClientIds, setAuthorizedBlockedClientIds] = useState<string[]>([]);
+  const [pendingBlockedClient, setPendingBlockedClient] = useState<Client | null>(null);
   const [formPlaca, setFormPlaca] = useState('');
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    setAuthorizedBlockedClientIds([]);
+    setPendingBlockedClient(null);
+    if (isCreateModalOpen) {
+      setFormClientId((prev) => {
+        const current = clients.find((c) => c.id === prev);
+        if (current && !isClientBlocked(current)) return prev;
+        return clients.find((c) => !isClientBlocked(c))?.id || '';
+      });
+    }
+  }, [isCreateModalOpen]);
 
   // Filas desplegables de repuestos para el caso (sin fecha de entrega inicial)
   const [repuestoRows, setRepuestoRows] = useState<FormRepuestoRow[]>([
@@ -823,8 +839,23 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
 
   // Cliente seleccionado en el formulario para mostrar su foto como guía
   const selectedFormClient = useMemo(() => {
-    return clients.find((c) => c.id === formClientId) || clients[0];
+    return formClientId ? clients.find((c) => c.id === formClientId) || null : null;
   }, [clients, formClientId]);
+
+  const handleFormClientChange = (nextClientId: string) => {
+    if (!nextClientId) {
+      setFormClientId('');
+      setFormError('');
+      return;
+    }
+    const target = clients.find((c) => c.id === nextClientId);
+    if (target && isClientBlocked(target) && !authorizedBlockedClientIds.includes(target.id)) {
+      setPendingBlockedClient(target);
+      return;
+    }
+    setFormError('');
+    setFormClientId(nextClientId);
+  };
 
   // Placa normalizada y validada (exactamente 7 caracteres)
   const isPlacaValid = formPlaca.trim().length === 7;
@@ -901,7 +932,15 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
     }
 
     const sellerObj = sellers.find((s) => s.id === formSellerId) || sellers[0];
-    const clientObj = clients.find((c) => c.id === formClientId) || clients[0];
+    const clientObj = clients.find((c) => c.id === formClientId);
+    if (!clientObj) {
+      setFormError('Por favor selecciona una Aseguradora / Cliente válida del CRM.');
+      return;
+    }
+    if (isClientBlocked(clientObj) && !authorizedBlockedClientIds.includes(clientObj.id)) {
+      setPendingBlockedClient(clientObj);
+      return;
+    }
     const dealerCompany: DealerCompany = sellerObj.dealerCompany || (sellerObj.id === 'rodolfo' ? 'Lanzoty' : 'Surmotor');
 
     const nowIso = new Date().toISOString();
@@ -3459,33 +3498,61 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
                     </label>
                     <select
                       value={formClientId}
-                      onChange={(e) => setFormClientId(e.target.value)}
-                      className="w-full min-h-[42px] px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white font-medium"
+                      onChange={(e) => handleFormClientChange(e.target.value)}
+                      className={`w-full min-h-[42px] px-3 py-2 text-xs border rounded-xl focus:outline-hidden focus:ring-2 font-medium ${
+                        selectedFormClient && isClientBlocked(selectedFormClient)
+                          ? 'bg-rose-50 border-rose-300 text-rose-900 focus:ring-rose-400/30 focus:border-rose-500'
+                          : 'bg-white border-slate-300 focus:ring-indigo-500/20 focus:border-indigo-500'
+                      }`}
                       required
                     >
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.company || c.name}
-                        </option>
-                      ))}
+                      {!formClientId && (
+                        <option value="">— Seleccionar aseguradora activa —</option>
+                      )}
+                      {clients.map((c) => {
+                        const blocked = isClientBlocked(c);
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {blocked ? '🔒 [BLOQUEADO] ' : ''}{c.company || c.name}
+                          </option>
+                        );
+                      })}
                     </select>
 
                     {/* VISTA PREVIA DE LA FOTO DEL CLIENTE SELECCIONADO (Sirve de guía visual) */}
-                    {selectedFormClient && (
-                      <div className="mt-2 p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2.5">
-                        <img 
-                          src={selectedFormClient.photo || resolveClientPhoto(selectedFormClient)} 
-                          alt={selectedFormClient.company || selectedFormClient.name} 
-                          className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block leading-tight">Guía Visual Cliente:</span>
-                          <span className="text-xs font-bold text-slate-800 truncate block">
-                            {selectedFormClient.company || selectedFormClient.name}
-                          </span>
+                    {selectedFormClient && (() => {
+                      const blocked = isClientBlocked(selectedFormClient);
+                      const blockInfo = getClientBlockInfo(selectedFormClient);
+                      return (
+                        <div className={`mt-2 p-2 border rounded-xl flex items-center gap-2.5 ${blocked ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className="relative shrink-0">
+                            <img 
+                              src={selectedFormClient.photo || resolveClientPhoto(selectedFormClient)} 
+                              alt={selectedFormClient.company || selectedFormClient.name} 
+                              className={`w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200 ${blocked ? 'grayscale opacity-75' : ''}`}
+                            />
+                            {blocked && (
+                              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xs" title="Cliente bloqueado">
+                                <Ban className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <span className={`text-[10px] uppercase font-bold block leading-tight ${blocked ? 'text-rose-700' : 'text-slate-400'}`}>
+                              {blocked ? 'Cliente Bloqueado · Autorizado Admin' : 'Guía Visual Cliente:'}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800 truncate block">
+                              {selectedFormClient.company || selectedFormClient.name}
+                            </span>
+                            {blocked && blockInfo.blockedReason && (
+                              <span className="text-[10px] text-rose-700 block truncate">
+                                Motivo: {blockInfo.blockedReason}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
 
                 </div>
@@ -4830,6 +4897,22 @@ export const ImportacionesView: React.FC<ImportacionesViewProps> = React.memo(({
           </div>
         );
       })()}
+
+      <BlockedClientAlertModal
+        client={pendingBlockedClient}
+        operationLabel="registrar una orden de importación"
+        onCancel={() => setPendingBlockedClient(null)}
+        onAuthorizeAdmin={() => {
+          if (pendingBlockedClient) {
+            setAuthorizedBlockedClientIds((prev) =>
+              prev.includes(pendingBlockedClient.id) ? prev : [...prev, pendingBlockedClient.id]
+            );
+            setFormClientId(pendingBlockedClient.id);
+            setFormError('');
+          }
+          setPendingBlockedClient(null);
+        }}
+      />
 
     </div>
   );

@@ -49,6 +49,14 @@ export interface ClientNote {
   isPinned?: boolean;
 }
 
+export interface ClientBlockHistoryEntry {
+  id: string;
+  action: 'blocked' | 'unblocked';
+  at: string; // ISO timestamp
+  by?: string;
+  reason?: string;
+}
+
 export interface ClientPreferences {
   preferredChannel: 'whatsapp' | 'phone' | 'email' | 'in_person';
   preferredSchedule: string;
@@ -56,6 +64,12 @@ export interface ClientPreferences {
   commercialConditions: string;
   decisionProfile: 'orientado_calidad' | 'sensible_precio' | 'decisor_rapido' | 'requiere_comite';
   customRequirements?: string;
+  // Estado e historial de bloqueos/desbloqueos comerciales (almacenado dentro de preferences para no alterar reglas/esquema de Firestore)
+  isBlocked?: boolean;
+  blockedAt?: string;
+  blockedBy?: string;
+  blockedReason?: string;
+  blockHistory?: ClientBlockHistoryEntry[];
 }
 
 export interface Client {

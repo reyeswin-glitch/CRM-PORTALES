@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
+  Ban,
   Building2, 
   User, 
   Phone, 
@@ -26,6 +27,7 @@ import {
   Save, 
   X,
   Briefcase,
+  History,
   Layers,
   ArrowRight
 } from 'lucide-react';
@@ -40,6 +42,8 @@ import {
   ClientPreferences,
   DailyProductionLog
 } from '../types';
+import { formatBlockedDateEcuador, getClientBlockInfo, isClientBlocked } from '../utils/clientBlock';
+import { BlockedClientAlertModal, ClientBlockHistoryModal } from './BlockedClientModal';
 
 interface ClientDetailModalProps {
   client: Client | null;
@@ -125,6 +129,8 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
 
   // Purchases State
   const [showAddPurchaseModal, setShowAddPurchaseModal] = useState(false);
+  const [showBlockedPurchaseAlert, setShowBlockedPurchaseAlert] = useState(false);
+  const [showBlockHistoryModal, setShowBlockHistoryModal] = useState(false);
   const [purchaseAmount, setPurchaseAmount] = useState(2500);
   const [purchaseProduct, setPurchaseProduct] = useState('Póliza Colectiva Todo Riesgo');
   const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -177,9 +183,10 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
     triggerNotification('✅ Información de contacto actualizada y sincronizada en tiempo real.');
   };
 
-  // 2. Handle Save Preferences
+  // 2. Handle Save Preferences (preserves existing block metadata inside client.preferences)
   const handleSavePreferences = async () => {
     const updatedPrefs: ClientPreferences = {
+      ...clientPrefs,
       preferredChannel,
       preferredSchedule,
       productInterests,
@@ -214,9 +221,8 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
     setNewCustomProduct('');
   };
 
-  // 3. Handle Add Purchase
-  const handleAddPurchase = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // 3. Handle Add Purchase (requires Admin authorization if client is blocked)
+  const executeSavePurchase = async () => {
     const sellerObj = sellers.find((s) => s.id === purchaseSellerId);
     const newPurchase: ClientPurchase = {
       id: `pur-${Date.now().toString().slice(-6)}`,
@@ -250,6 +256,15 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
     setPurchaseNotes('');
     setPurchaseInvoice('');
     triggerNotification('✅ Nueva compra registrada en el historial del cliente.');
+  };
+
+  const handleAddPurchase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isClientBlocked(client)) {
+      setShowBlockedPurchaseAlert(true);
+      return;
+    }
+    await executeSavePurchase();
   };
 
   // 4. Handle Add Note
@@ -405,6 +420,60 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Blocked Client Notice / Block History Banner */}
+        {(() => {
+          const blockInfo = getClientBlockInfo(client);
+          if (!blockInfo.isBlocked && blockInfo.historyCount === 0) return null;
+          return (
+            <div className={`border-b px-4 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 ${
+              blockInfo.isBlocked ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50/70 border-emerald-200'
+            }`}>
+              <div className="flex items-start sm:items-center gap-2 min-w-0">
+                <div className={`w-7 h-7 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                  blockInfo.isBlocked ? 'bg-rose-600' : 'bg-emerald-600'
+                }`}>
+                  {blockInfo.isBlocked ? <Ban className="w-4 h-4" /> : <History className="w-4 h-4" />}
+                </div>
+                <div className={`min-w-0 text-xs ${blockInfo.isBlocked ? 'text-rose-900' : 'text-emerald-950'}`}>
+                  {blockInfo.isBlocked ? (
+                    <>
+                      <span className="font-extrabold uppercase tracking-wide text-rose-700 mr-1.5">
+                        Cliente Bloqueado
+                      </span>
+                      <span className="text-[11px] text-rose-800">
+                        Las nuevas transacciones requieren contraseña de Administrador. Ningún registro histórico ha sido borrado.
+                        {blockInfo.blockedAt ? ` · Bloqueado el ${formatBlockedDateEcuador(blockInfo.blockedAt)}` : ''}
+                        {blockInfo.blockedBy ? ` · por ${blockInfo.blockedBy}` : ''}
+                        {blockInfo.blockedReason ? ` · Motivo: ${blockInfo.blockedReason}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-extrabold uppercase tracking-wide text-emerald-700 mr-1.5">
+                        Cliente Activo
+                      </span>
+                      <span className="text-[11px] text-emerald-900">
+                        Registra {blockInfo.historyCount} {blockInfo.historyCount === 1 ? 'movimiento' : 'movimientos'} en historial de bloqueos/desbloqueos
+                        {blockInfo.lastUnblockedAt ? ` · Último desbloqueo: ${formatBlockedDateEcuador(blockInfo.lastUnblockedAt)}` : ''}.
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+              {blockInfo.historyCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBlockHistoryModal(true)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span>Ver historial ({blockInfo.historyCount})</span>
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Success Alert Banner */}
         <AnimatePresence>
@@ -1301,6 +1370,20 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      <BlockedClientAlertModal
+        client={showBlockedPurchaseAlert ? client : null}
+        operationLabel="registrar una compra directa"
+        onCancel={() => setShowBlockedPurchaseAlert(false)}
+        onAuthorizeAdmin={() => {
+          setShowBlockedPurchaseAlert(false);
+          void executeSavePurchase();
+        }}
+      />
+      <ClientBlockHistoryModal
+        client={showBlockHistoryModal ? client : null}
+        onClose={() => setShowBlockHistoryModal(false)}
+      />
     </div>
   );
 };

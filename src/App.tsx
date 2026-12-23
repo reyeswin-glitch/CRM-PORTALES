@@ -36,6 +36,8 @@ import { AlertBanner17 } from './components/AlertBanner17';
 import { DashboardMetrics } from './components/DashboardMetrics';
 import { SecurityPasswordModal } from './components/SecurityPasswordModal';
 import { DeleteApprovalModal } from './components/DeleteApprovalModal';
+import { BlockedClientAlertModal } from './components/BlockedClientModal';
+import { isClientBlocked, withClientBlockState } from './utils/clientBlock';
 // Lazy-loaded secondary views & modals to ensure the primary dashboard renders instantaneously (<100ms)
 const DailyProductionReport = React.lazy(() => import('./components/DailyProductionReport').then((m) => ({ default: m.DailyProductionReport })));
 const ClientsPipeline = React.lazy(() => import('./components/ClientsPipeline').then((m) => ({ default: m.ClientsPipeline })));
@@ -326,6 +328,12 @@ export default function App() {
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [modalSellerId, setModalSellerId] = useState<string | undefined>(undefined);
   const [modalClientId, setModalClientId] = useState<string | undefined>(undefined);
+  const [preAuthorizedBlockedClientId, setPreAuthorizedBlockedClientId] = useState<string | undefined>(undefined);
+  const [blockedClientAlert, setBlockedClientAlert] = useState<{
+    client: Client;
+    operationLabel: string;
+    onAuthorized: () => void;
+  } | null>(null);
 
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
   const [isSimulationOpen, setIsSimulationOpen] = useState(false);
@@ -692,8 +700,25 @@ export default function App() {
 
   // Handlers
   const handleOpenLogModal = (sellerId?: string, clientId?: string) => {
+    if (clientId) {
+      const targetClient = clients.find((c) => c.id === clientId);
+      if (targetClient && isClientBlocked(targetClient)) {
+        setBlockedClientAlert({
+          client: targetClient,
+          operationLabel: 'registrar una venta / cotización aprobada',
+          onAuthorized: () => {
+            setModalSellerId(sellerId);
+            setModalClientId(clientId);
+            setPreAuthorizedBlockedClientId(clientId);
+            setIsLogModalOpen(true);
+          },
+        });
+        return;
+      }
+    }
     setModalSellerId(sellerId);
     setModalClientId(clientId);
+    setPreAuthorizedBlockedClientId(undefined);
     setIsLogModalOpen(true);
   };
 
@@ -897,6 +922,34 @@ export default function App() {
       await deleteDoc(doc(db, 'clients', clientId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `clients/${clientId}`);
+    }
+    return true;
+  };
+
+  const handleToggleClientBlock = async (
+    clientId: string,
+    shouldBlock: boolean,
+    reason: string,
+    adminCode: string
+  ): Promise<boolean> => {
+    if (adminCode.trim() !== '2222') {
+      throw new Error('Contraseña de ADMINISTRADOR incorrecta. No se realizó ningún cambio.');
+    }
+
+    const existingClient = clients.find((c) => c.id === clientId);
+    if (!existingClient) return false;
+
+    const actorName = authUser?.displayName || authUser?.email || 'Administrador';
+    const updatedClient = withClientBlockState(existingClient, shouldBlock, {
+      reason,
+      by: actorName,
+    });
+
+    setClients((prev) => prev.map((c) => (c.id === clientId ? updatedClient : c)));
+    try {
+      await setDoc(doc(db, 'clients', clientId), updatedClient);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `clients/${clientId}`);
     }
     return true;
   };
@@ -1747,6 +1800,7 @@ export default function App() {
                   onOpenLogModalWithClient={(clientId, sellerId) => handleOpenLogModal(sellerId, clientId)}
                   onAddNewClient={handleAddNewClient}
                   onDeleteClient={handleDeleteClient}
+                  onToggleClientBlock={handleToggleClientBlock}
                 />
               )}
 
@@ -1820,8 +1874,12 @@ export default function App() {
             logs={logs}
             initialSellerId={modalSellerId}
             initialClientId={modalClientId}
+            preAuthorizedBlockedClientId={preAuthorizedBlockedClientId}
             isOpen={isLogModalOpen}
-            onClose={() => setIsLogModalOpen(false)}
+            onClose={() => {
+              setIsLogModalOpen(false);
+              setPreAuthorizedBlockedClientId(undefined);
+            }}
             onSaveProduction={handleSaveProduction}
           />
         )}
@@ -1875,6 +1933,17 @@ export default function App() {
         seller={approvalToDelete ? sellers.find((s) => s.id === approvalToDelete.sellerId) : undefined}
         onCancel={() => setApprovalToDelete(null)}
         onConfirm={handleConfirmDeleteApproval}
+      />
+
+      <BlockedClientAlertModal
+        client={blockedClientAlert?.client || null}
+        operationLabel={blockedClientAlert?.operationLabel}
+        onCancel={() => setBlockedClientAlert(null)}
+        onAuthorizeAdmin={() => {
+          const action = blockedClientAlert?.onAuthorized;
+          setBlockedClientAlert(null);
+          if (action) action();
+        }}
       />
 
       {/* Footer */}

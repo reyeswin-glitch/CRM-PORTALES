@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Calendar as CalendarIcon, 
   CheckCircle, 
@@ -10,6 +10,7 @@ import {
   MapPin, 
   Plus, 
   RefreshCw, 
+  ShieldAlert,
   User 
 } from 'lucide-react';
 import { CalendarEvent, Seller, Client, SellerId } from '../types';
@@ -18,6 +19,8 @@ import {
   createGoogleCalendarUrl, 
   downloadCalendarIcs 
 } from '../utils/calendar';
+import { isClientBlocked } from '../utils/clientBlock';
+import { BlockedClientAlertModal } from './BlockedClientModal';
 
 interface CalendarViewProps {
   events: CalendarEvent[];
@@ -42,13 +45,36 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const today = new Date().toISOString().split('T')[0];
   const [newTitle, setNewTitle] = useState('');
   const [newSellerId, setNewSellerId] = useState<SellerId>(sellers[0]?.id || 'jorge');
-  const [newClientId, setNewClientId] = useState<string>(clients[0]?.id || '');
+  const [newClientId, setNewClientId] = useState<string>(() => clients.find((c) => !isClientBlocked(c))?.id || '');
+  const [authorizedBlockedClientIds, setAuthorizedBlockedClientIds] = useState<string[]>([]);
+  const [pendingBlockedClient, setPendingBlockedClient] = useState<Client | null>(null);
   const [newDate, setNewDate] = useState<string>(today);
   const [newTime, setNewTime] = useState<string>('11:00');
   const [newDuration, setNewDuration] = useState<number>(45);
   const [newType, setNewType] = useState<CalendarEvent['type']>('llamada');
   const [newLocation, setNewLocation] = useState('Google Meet / Llamada');
   const [newNotes, setNewNotes] = useState('');
+
+  useEffect(() => {
+    setAuthorizedBlockedClientIds([]);
+    setPendingBlockedClient(null);
+    if (showAddModal) {
+      setNewClientId((prev) => {
+        const current = clients.find((c) => c.id === prev);
+        if (current && !isClientBlocked(current)) return prev;
+        return clients.find((c) => !isClientBlocked(c))?.id || '';
+      });
+    }
+  }, [showAddModal]);
+
+  const handleSelectNewClient = (nextId: string) => {
+    const target = clients.find((c) => c.id === nextId);
+    if (target && isClientBlocked(target) && !authorizedBlockedClientIds.includes(target.id)) {
+      setPendingBlockedClient(target);
+      return;
+    }
+    setNewClientId(nextId);
+  };
 
   // Filter events
   const filteredEvents = events.filter((e) => {
@@ -60,14 +86,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     e.preventDefault();
     const client = clients.find((c) => c.id === newClientId);
     if (!newTitle) return;
+    if (!client) return;
+    if (isClientBlocked(client) && !authorizedBlockedClientIds.includes(client.id)) {
+      setPendingBlockedClient(client);
+      return;
+    }
 
     const newEvt: CalendarEvent = {
       id: `cal-${Date.now().toString().slice(-5)}`,
       title: newTitle,
       sellerId: newSellerId,
       clientId: newClientId,
-      clientName: client?.name || 'Cliente',
-      company: client?.company || 'Empresa',
+      clientName: client.name || 'Cliente',
+      company: client.company || 'Empresa',
       date: newDate,
       time: newTime,
       durationMinutes: Number(newDuration) || 30,
@@ -329,15 +360,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   </label>
                   <select
                     value={newClientId}
-                    onChange={(e) => setNewClientId(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-medium"
+                    onChange={(e) => handleSelectNewClient(e.target.value)}
+                    required
+                    className={`w-full min-h-[40px] p-2 border rounded-lg font-medium ${
+                      clients.find((c) => c.id === newClientId && isClientBlocked(c))
+                        ? 'bg-rose-50 border-rose-300 text-rose-900'
+                        : 'bg-slate-50 border-slate-300'
+                    }`}
                   >
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.company}
-                      </option>
-                    ))}
+                    {!newClientId && (
+                      <option value="">— Seleccionar cliente activo —</option>
+                    )}
+                    {clients.map((c) => {
+                      const blocked = isClientBlocked(c);
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {blocked ? '🔒 [BLOQUEADO] ' : ''}{c.company || c.name}
+                        </option>
+                      );
+                    })}
                   </select>
+                  {clients.find((c) => c.id === newClientId && isClientBlocked(c)) && (
+                    <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>Cliente bloqueado · Autorizado por Administrador.</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -448,6 +496,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
       )}
+
+      <BlockedClientAlertModal
+        client={pendingBlockedClient}
+        operationLabel="programar un seguimiento / evento"
+        onCancel={() => setPendingBlockedClient(null)}
+        onAuthorizeAdmin={() => {
+          if (pendingBlockedClient) {
+            setAuthorizedBlockedClientIds((prev) =>
+              prev.includes(pendingBlockedClient.id) ? prev : [...prev, pendingBlockedClient.id]
+            );
+            setNewClientId(pendingBlockedClient.id);
+          }
+          setPendingBlockedClient(null);
+        }}
+      />
 
     </div>
   );
