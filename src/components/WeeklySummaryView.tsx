@@ -7,7 +7,6 @@ import {
   Download, 
   Filter, 
   HelpCircle, 
-  PlusCircle, 
   Search, 
   TrendingUp, 
   Trophy, 
@@ -557,13 +556,12 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
                 <th className="py-3 px-3 text-right">Ticket Promedio</th>
                 <th className="py-3 px-3 text-center">Nivel Productividad</th>
                 <th className="py-3 px-3">Última Venta</th>
-                <th className="py-3 px-3 text-center">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-sans">
               {clientSummaries.list.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-xs text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
                     No se encontraron cuentas con los filtros seleccionados.
                   </td>
                 </tr>
@@ -706,22 +704,6 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
                         ) : (
                           <span className="text-slate-400">Sin registro</span>
                         )}
-                      </td>
-
-                      {/* Action */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
-                        <button
-                          onClick={() => {
-                            if (onOpenLogModalWithClient) {
-                              onOpenLogModalWithClient(item.clientId, item.assignedSellerId);
-                            }
-                          }}
-                          className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-md font-semibold text-2xs transition-colors cursor-pointer inline-flex items-center gap-1"
-                          title={`Registrar venta inmutable para ${item.companyName}`}
-                        >
-                          <PlusCircle className="w-3 h-3" />
-                          <span>Registrar</span>
-                        </button>
                       </td>
                     </tr>
                   );
