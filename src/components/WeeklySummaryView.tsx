@@ -29,7 +29,6 @@ interface WeeklySummaryViewProps {
   selectedMonth?: string;
   selectedDate?: string | null;
   selectedSellerId?: SellerId | 'all';
-  onOpenLogModalWithClient?: (clientId: string, sellerId: SellerId) => void;
 }
 
 export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
@@ -40,7 +39,6 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
   selectedMonth = getCurrentMonthString(),
   selectedDate = null,
   selectedSellerId = 'all',
-  onOpenLogModalWithClient,
 }) => {
   const [selectedSellerFilter, setSelectedSellerFilter] = useState<SellerId | 'all'>(selectedSellerId);
   const [searchTerm, setSearchTerm] = useState('');

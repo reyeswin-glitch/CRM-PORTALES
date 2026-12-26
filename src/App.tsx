@@ -1761,7 +1761,6 @@ export default function App() {
                   selectedMonth={selectedMonth}
                   selectedDate={selectedDate}
                   selectedSellerId={selectedSellerId}
-                  onOpenLogModalWithClient={(clientId, sellerId) => handleOpenLogModal(sellerId, clientId)}
                 />
               )}
 
